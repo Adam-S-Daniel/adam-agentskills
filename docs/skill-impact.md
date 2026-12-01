@@ -62,6 +62,13 @@ no backfill is planned; the file adds the fields git does not capture.
 
 ---
 
+## 2026-12-01 — adam-coding-local/launch-top-level-claude-session — edit
+
+- Motivation: skills-evals improvement run `20261201T004136Z-10bc5d`: train checks failed, and `scripts/propose_skill_edit.py`'s acceptance rule accepted its proposed edit ([skills-evals#71](https://github.com/Adam-S-Daniel/skills-evals/issues/71)).
+- Change: SKILL.md edited by the improvement loop; bundle `adam-coding-local` 2.2.10 -> 2.2.11, by skills-evals' `routine-improve-gate.yml`.
+- Eval: objective checks passed, baseline -> candidate, 3 trial(s) per fixture in the eval routine (a local exhibit, not badge input): train long-handoff-prompt-file 21/21 -> 21/21; train wsl-launch-login-path 12/24 -> 23/24; validation remote-control-bare-last 8/18 -> 18/18; holdout fresh-session-by-id 11/21 -> 21/21.
+- Outcome: auto-merges once required checks pass, with no human review (ADR 0021, Adam's 2026-10-26 decision).
+
 ## 2026-11-17 — adam-anything-anywhere/writing-adrs — edit
 
 - Motivation: skills-evals description trim run `20261117T183407Z-68ebce`: the description was over the 400-character listing cap, waived until the improve lane trimmed it ([skills-evals#687](https://github.com/Adam-S-Daniel/skills-evals/issues/687)).

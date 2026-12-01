@@ -147,6 +147,26 @@ A bare `--remote-control` goes **last** on claude's command line: it takes an op
 name, so placed before the prompt it would swallow the prompt as that name. The scripts
 order it for you.
 
+## Confirm the launch really happened (before you report it)
+
+A launcher that exits 0 has not proved a tab opened. Never report a launch you have not
+confirmed, and never hand the user an "I haven't checked" in place of checking. Run the real
+launch (a dry run launches nothing — make sure the dry-run switch or variable is no longer
+set), then look for evidence that `wt.exe` itself was invoked with the command you intended:
+the new tab or claude process, or whatever record the terminal leaves in your environment.
+
+If there is no such evidence, the launch did not happen — fix it rather than describe it:
+
+- Read the launcher's output. If it took the session-0 scheduled-task route, or stopped at
+  an environment check, `wt.exe` was never called directly.
+- Make sure the `wt.exe` / PowerShell the user pointed you at are the ones first on `PATH`
+  for the launch command, and launch from the user's workspace.
+- If the script still does not reach `wt.exe`, invoke `wt.exe` directly yourself with the
+  full command the dry run printed (see the manual one-liners): `--cd <dir>`, `env -u
+  CLAUDE_CODE_CHILD_SESSION CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1 "PATH=<login path>"`,
+  claude by absolute path, the user's prompt verbatim as one argument with each `;` written
+  as `\;`, and no `-p`. Then check for the evidence again.
+
 ## Verify the session is persisted (do this, then tell the user)
 
 After the launch, confirm the new session is a real top-level one:

@@ -35,7 +35,7 @@
 # generate_readme_table.py parses SKILL.md frontmatter with it; check_skills.py
 # reads scripts/skills_registries.yml and scripts/skills_waivers.yml with it;
 # the workflow tests parse .github/workflows/*.yml with it rather than grepping.
-pyyaml==6.0.3
+pyyaml==6.0.4
 
 # check_skills.py parses SKILL.md bodies with a real CommonMark parser rather
 # than a regex.

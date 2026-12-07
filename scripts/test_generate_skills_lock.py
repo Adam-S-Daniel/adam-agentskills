@@ -14143,11 +14143,120 @@ def test_a_session_draws_its_arm_against_the_schedules_share(arm_world, draw, ar
 
 
 @_ONLY_POSIX
-def test_a_session_without_a_draw_override_uses_urandom_and_installs_that_arm(arm_world):
+@pytest.mark.parametrize("value, arm", [(7, "trimmed"), (149, "trimmed"), (150, "full"),
+                                        (4294967295, "full")])
+def test_a_session_without_a_draw_override_reads_its_random_source(arm_world, tmp_path, value, arm):
+    import struct
+    source = tmp_path / "random-source"
+    source.write_bytes(struct.pack("=I", value))  # drawn as value % 100
     arm_world.setup()
-    arm_world.session(FLEET_GUIDANCE_TODAY="2031-03-02")
-    (row,) = arm_world.log_rows()
-    assert row[2] in ("full", "trimmed") and arm_world.rule == row[2]
+    arm_world.session(FLEET_GUIDANCE_TODAY="2031-03-02", FLEET_GUIDANCE_RANDOM_SOURCE=str(source))
+    assert arm_world.rule == arm
+    assert arm_world.log_rows()[0][2] == arm
+
+
+@_ONLY_POSIX
+def test_a_session_with_an_unreadable_random_source_does_not_start_the_experiment(arm_world, tmp_path):
+    arm_world.setup()
+    arm_world.session(FLEET_GUIDANCE_TODAY="2031-03-02",
+                      FLEET_GUIDANCE_RANDOM_SOURCE=str(tmp_path / "missing"))
+    assert arm_world.rule == "full"
+    assert [r[3] for r in arm_world.log_rows()] == ["schedule-unavailable"]
+    assert not any(u.endswith("schedule.json") for u in arm_world.asked())
+
+
+@_ONLY_POSIX
+def test_a_zone_without_eastern_time_makes_the_schedule_unavailable(arm_world):
+    arm_world.setup()
+    arm_world.session(FLEET_GUIDANCE_TZ="Nowhere/Invalid", FLEET_GUIDANCE_RANDOM="0")
+    assert arm_world.rule == "full"
+    assert [r[3] for r in arm_world.log_rows()] == ["schedule-unavailable"]
+    assert not any(u.endswith("schedule.json") for u in arm_world.asked())
+
+
+@_ONLY_POSIX
+def test_a_zone_that_reads_as_eastern_time_is_used(arm_world):
+    arm_world.setup()
+    arm_world.session(FLEET_GUIDANCE_TZ="EST5EDT", FLEET_GUIDANCE_RANDOM="0")
+    assert [r[3] for r in arm_world.log_rows()] == ["outside-window"]  # the fixture is 2031
+
+
+@_ONLY_POSIX
+def test_setup_keeps_the_full_copy_and_its_stamp_beside_the_hook(arm_world):
+    arm_world.setup()
+    folder = arm_world.user_claude / "fleet-guidance-arm"
+    assert (folder / "saved-base.md").read_bytes() == (arm_world.served / "base.md").read_bytes()
+    assert (folder / "saved-stamp").read_text(encoding="utf-8").strip() == _EXP_STAMP
+
+
+def _trimmed_installed(arm_world):
+    arm_world.setup()
+    arm_world.session(FLEET_GUIDANCE_TODAY="2031-03-02", FLEET_GUIDANCE_RANDOM="0")
+    assert arm_world.rule == "trimmed"
+
+
+@_ONLY_POSIX
+def test_trimmed_then_outside_the_window_installs_the_full_file_again(arm_world):
+    _trimmed_installed(arm_world)
+    arm_world.session(FLEET_GUIDANCE_TODAY="2040-01-01", FLEET_GUIDANCE_RANDOM="0")
+    assert arm_world.rule == "full"
+    assert arm_world.log_rows()[-1][2:4] == ["full", "outside-window"]
+
+
+@_ONLY_POSIX
+def test_trimmed_then_the_network_going_down_puts_the_saved_full_copy_back(arm_world):
+    _trimmed_installed(arm_world)
+    arm_world.session(FAKE_NETWORK_DOWN="1", FLEET_GUIDANCE_TODAY="2031-03-02",
+                      FLEET_GUIDANCE_RANDOM="0")
+    assert arm_world.rule == "full"
+    assert f"fleet-guidance-delivered: {_EXP_STAMP}" in arm_world.memory
+    assert [r[3] for r in arm_world.log_rows()][-2:] == [
+        "network-unavailable", "restored-network-unavailable"]
+
+
+@_ONLY_POSIX
+def test_trimmed_then_base_md_failing_puts_the_saved_full_copy_back(arm_world):
+    _trimmed_installed(arm_world)
+    (arm_world.served / "base.md").unlink()
+    arm_world.session(FLEET_GUIDANCE_TODAY="2040-01-01", FLEET_GUIDANCE_RANDOM="0")
+    assert arm_world.rule == "full"
+    assert [r[3] for r in arm_world.log_rows()][-2:] == [
+        "base-download-failed", "restored-base-download-failed"]
+
+
+@_ONLY_POSIX
+def test_the_saved_copy_goes_back_at_the_blocks_own_stamp_when_that_is_higher(arm_world):
+    arm_world.setup()
+    arm_world.session(FLEET_GUIDANCE_TODAY="2031-03-02", FLEET_GUIDANCE_RANDOM="0")
+    # A later session of the same container delivered the trimmed file at a later stamp.
+    (arm_world.served / "trimmed.md").write_text(_EXP_HEADER + "\nTrimmed rule.\n", encoding="utf-8")
+    later = str(int(_EXP_STAMP) + 50)
+    git = arm_world.stubs / "git"
+    git.write_text(git.read_text(encoding="utf-8").replace(_EXP_STAMP, later), encoding="utf-8")
+    arm_world.session(FLEET_GUIDANCE_TODAY="2031-03-02", FLEET_GUIDANCE_RANDOM="0")
+    assert f"fleet-guidance-delivered: {later}" in arm_world.memory
+    git.write_text(git.read_text(encoding="utf-8").replace(later, _EXP_STAMP), encoding="utf-8")
+    arm_world.session(FAKE_NETWORK_DOWN="1", FLEET_GUIDANCE_TODAY="2031-03-02",
+                      FLEET_GUIDANCE_RANDOM="0")
+    assert arm_world.rule == "full"
+    assert f"fleet-guidance-delivered: {later}" in arm_world.memory  # never lowered
+
+
+@_ONLY_POSIX
+def test_a_full_block_the_experiment_did_not_install_is_never_replaced_by_the_saved_copy(arm_world):
+    import hashlib
+    arm_world.setup()
+    other = arm_world.tmp / "other.md"
+    other.write_text(_EXP_HEADER + "\nNewer rule.\n", encoding="utf-8")
+    pin = hashlib.sha256(BUNDLED_FLEET_MEMORY.read_bytes()).hexdigest()
+    subprocess.run([BASH, str(arm_world.tmp / "hook" / f"fleet-memory-{pin}.sh")],
+                   env={**arm_world.env(), "HOME": str(arm_world.home), "FLEET_GUIDANCE_OWNER": "1",
+                        "FLEET_GUIDANCE_PAYLOAD": str(other),
+                        "FLEET_GUIDANCE_PAYLOAD_STAMP": str(int(_EXP_STAMP) + 99)},
+                   capture_output=True, text=True, check=True, timeout=60)
+    assert "Newer rule." in arm_world.memory
+    arm_world.session(FAKE_NETWORK_DOWN="1", FLEET_GUIDANCE_TODAY="2031-03-02")
+    assert "Newer rule." in arm_world.memory
 
 
 @_ONLY_POSIX
@@ -14177,6 +14286,9 @@ _BAD_SCHEDULES = {
     "missing": None, "html": "<html>404</html>",
     "truncated": json.dumps(_EXP_SCHEDULE)[:40], "list": "[]",
     "other-path": json.dumps({**_EXP_SCHEDULE, "trimmed_payload": "agents-md/base.md"}),
+    # `.` would match any character if the path were compared as a pattern.
+    "pattern-path": json.dumps({**_EXP_SCHEDULE, "trimmed_payload":
+                                "experiments/trimmed-guidance/base-trimmedXmd"}),
     "timezone": json.dumps({**_EXP_SCHEDULE, "timezone": "UTC"}),
     "bad-date": json.dumps({**_EXP_SCHEDULE, "start": "2031-02-30"}),
     "share": json.dumps({**_EXP_SCHEDULE, "cloud_trimmed_share": 7}),

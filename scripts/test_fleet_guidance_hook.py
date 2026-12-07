@@ -1448,11 +1448,11 @@ def test_every_path_passes_owner_on_to_fleet_memory(world, path, extra):
 
 
 def test_owner_is_not_exported_beyond_the_fleet_memory_command():
-    # Only the three fleet-memory.sh commands carry it; nothing exports it.
+    # Only the four fleet-memory.sh commands carry it; nothing exports it.
     code = "\n".join(line for line in ON_SESSION_START.read_text(encoding="utf-8").splitlines()
                      if not line.lstrip().startswith("#"))
     assert "export FLEET_GUIDANCE_OWNER" not in code
-    assert code.count("FLEET_GUIDANCE_OWNER=1") == 3
+    assert code.count("FLEET_GUIDANCE_OWNER=1") == 4
 
 
 @posix_only
@@ -1580,6 +1580,9 @@ def bad_schedules():
         "another payload path": json.dumps(schedule(trimmed_payload="agents-md/base.md")),
         "a path escape": json.dumps(schedule(trimmed_payload=TRIMMED_PATH + "/../../x")),
         "another timezone": json.dumps(schedule(timezone="UTC")),
+        # `.` would match any character if the path were compared as a pattern.
+        "a path matching only as a pattern": json.dumps(
+            schedule(trimmed_payload=TRIMMED_PATH.replace("-trimmed.md", "-trimmedXmd"))),
         "an unknown arm": json.dumps(schedule(laptop_arms=["trimmed", "half", "full", "full"])),
         "arms that are not a list": json.dumps(schedule(laptop_arms="trimmed")),
         "an impossible date": json.dumps(schedule(start="2031-02-30")),
@@ -1646,6 +1649,12 @@ def test_the_experiment_fetches_use_the_same_curl_safety_flags(world):
         for flag in ("--connect-timeout", "--max-time", "--max-filesize"):
             assert flag in argv
         assert "-L" not in argv and "--location" not in argv
+    # The whole run must fit the hook's 30 s: git 15 s, base.md 5 s, schedule 2 s,
+    # trimmed 3 s, leaving 5 s for the install itself.
+    def max_time(url):
+        return int(calls[url][calls[url].index("--max-time") + 1])
+    assert (max_time(world.raw_url), max_time(world.schedule_url),
+            max_time(world.trimmed_url)) == (5, 2, 3)
     # The schedule is small and quick; the trimmed file may be as big as base.md.
     assert int(calls[world.schedule_url][calls[world.schedule_url].index("--max-filesize") + 1]) <= 65536
     assert calls[world.trimmed_url][calls[world.trimmed_url].index("--max-filesize") + 1] == "1048576"
@@ -1768,6 +1777,171 @@ def test_outside_the_window_the_block_is_what_the_full_override_installs(world, 
     other = World(tmp_path / "other")
     other.run(FLEET_GUIDANCE_ARM="full")
     assert outside == other.claude_md.read_bytes()
+
+
+def run_from_a_plain_copy(world: World, **extra):
+    """Run the hook from a copy outside any git work tree, as an installed plugin
+    runs: the bundled payload's own stamp is then 0, which is what a fallback
+    installs in a real session (inside this repo it would be the file's commit
+    time and could outrank a block on its own)."""
+    copy = world.tmp / "plugin-copy"
+    if not copy.exists():
+        copy.mkdir()
+        for source in (ON_SESSION_START, FLEET_MEMORY, BUNDLED_PAYLOAD):
+            shutil.copy(source, copy / source.name)
+    proc = subprocess.run([BASH, str(copy / ON_SESSION_START.name)], env=world.env(**extra),
+                          cwd=str(world.cwd), stdin=subprocess.DEVNULL, capture_output=True,
+                          encoding="utf-8", timeout=120, check=False)
+    assert proc.returncode == 0, proc
+    return proc
+
+
+@posix_only
+def test_a_fallback_after_a_trimmed_install_replaces_the_trimmed_block(world):
+    experiment_world(world)
+    run_from_a_plain_copy(world, FLEET_GUIDANCE_TODAY="2031-03-01")
+    assert installed(world) == "trimmed"
+    proc = run_from_a_plain_copy(world, FLEET_GUIDANCE_FETCH="off")
+    assert "bundled copy" in proc.stdout
+    text = world.claude_md.read_text(encoding="utf-8")
+    assert "TRIMMED CANARY" not in text
+    assert_check_line_before_end_marker(text, BUNDLED_PAYLOAD.read_bytes())
+    # At the trimmed block's own stamp, so it replaced it and lowered nothing.
+    assert f"fleet-guidance-delivered: {EPOCH}" in text
+    assert world.arm_lines()[-1][2:5] == ["full", "fallback", sha8(BUNDLED_PAYLOAD.read_bytes())]
+
+
+@posix_only
+def test_a_fallback_after_a_full_install_still_keeps_the_newer_block(world):
+    experiment_world(world)
+    run_from_a_plain_copy(world, FLEET_GUIDANCE_TODAY="2031-03-02")
+    before = world.claude_md.read_bytes()
+    proc = run_from_a_plain_copy(world, FLEET_GUIDANCE_FETCH="off")
+    assert "kept newer" in proc.stdout
+    assert world.claude_md.read_bytes() == before
+    assert [r[3] for r in world.arm_lines()] == ["schedule"]
+
+
+@posix_only
+def test_a_fallback_never_replaces_a_block_it_did_not_install_as_trimmed(world):
+    # The log says trimmed, but the installed block is some other, newer one.
+    experiment_world(world)
+    run_from_a_plain_copy(world, FLEET_GUIDANCE_TODAY="2031-03-01")
+    world.preinstall("OTHER CANARY", EPOCH + 5)
+    proc = run_from_a_plain_copy(world, FLEET_GUIDANCE_FETCH="off")
+    assert "kept newer" in proc.stdout
+    assert "OTHER CANARY" in world.claude_md.read_text(encoding="utf-8")
+
+
+@posix_only
+def test_a_zone_without_eastern_time_makes_the_schedule_unavailable(world):
+    experiment_world(world)
+    world.run(FLEET_GUIDANCE_TZ="Nowhere/Invalid")
+    assert installed(world) == "full"
+    assert world.schedule_url not in world.urls()
+    assert [r[3] for r in world.arm_lines()] == ["schedule-unavailable"]
+
+
+@posix_only
+def test_a_zone_that_reads_as_eastern_time_is_used(world):
+    experiment_world(world)
+    world.run(FLEET_GUIDANCE_TZ="EST5EDT")  # a POSIX zone string needs no zoneinfo
+    assert world.schedule_url in world.urls()
+    assert [r[3] for r in world.arm_lines()] == ["outside-window"]  # the fixture is 2031
+
+
+@posix_only
+@pytest.mark.parametrize("value", ["relative/dir", "", "~/state"])
+def test_the_log_goes_under_home_unless_xdg_state_home_is_absolute(world, value):
+    experiment_world(world)
+    world.run(FLEET_GUIDANCE_TODAY="2031-03-01", XDG_STATE_HOME=value)
+    assert (world.home / ".local" / "state" / "fleet-guidance" / "arm-log.tsv").is_file()
+    assert not (world.project / "relative").exists()
+
+
+# --- a cloud session: the per-session arm hook is the one experiment writer ----
+
+
+def arm_hook(world: World) -> Path:
+    """Install the cloud arm hook the setup script writes, as a session has it:
+    its generated header plus the heredoc body, running the bundled installer."""
+    text = (REPO / "scripts" / "cloud-env-setup.sh").read_text(encoding="utf-8")
+    body = text.split("cat <<'ARMHOOK'\n", 1)[1].split("\nARMHOOK\n", 1)[0]
+    digest = hashlib.sha256(FLEET_MEMORY.read_bytes()).hexdigest()
+    header = (f"#!/bin/bash\nhook={shlex.quote(str(FLEET_MEMORY))}\npin={digest}\n"
+              f"home={shlex.quote(str(world.home))}\n")
+    path = world.home / ".claude" / "fleet-guidance-arm" / "on-session-start.sh"
+    path.parent.mkdir(parents=True)
+    path.write_text(header + body + "\n", encoding="utf-8")
+    return path
+
+
+def run_arm_hook(world: World, path: Path, **extra):
+    proc = subprocess.run([BASH, str(path)], env=world.env(FLEET_GIT_HOOKS="off", **extra),
+                          cwd=str(world.cwd), stdin=subprocess.DEVNULL, capture_output=True,
+                          encoding="utf-8", timeout=120, check=False)
+    assert proc.returncode == 0 and proc.stdout == "", proc
+    return proc
+
+
+REMOTE = {"CLAUDE_CODE_REMOTE": "true", "FLEET_GIT_HOOKS": "off"}
+
+
+@posix_only
+def test_with_the_arm_hook_present_a_cloud_session_makes_the_plugin_hook_stand_aside(world):
+    experiment_world(world)
+    arm_hook(world)
+    proc = world.run(FLEET_GUIDANCE_TODAY="2031-03-01", **REMOTE)
+    assert proc.stdout == "" and world.curl_calls() == []
+    assert not world.claude_md.exists() and world.arm_lines() == []
+
+
+@posix_only
+def test_with_the_arm_hook_present_skip_and_payload_are_still_handled_first(world):
+    experiment_world(world)
+    arm_hook(world)
+    pre_existing_block(world)
+    proc = world.run(FLEET_GUIDANCE_SKIP="1", **REMOTE)
+    assert proc.stdout.startswith("fleet-guidance: skipped"), proc.stdout
+    assert "BEGIN FLEET GUIDANCE" not in world.claude_md.read_text(encoding="utf-8")
+
+
+@posix_only
+@pytest.mark.parametrize("today", ["2031-03-01", "2031-03-02", "2040-01-01"])
+def test_a_cloud_session_without_the_arm_hook_gets_the_full_file_only(world, today):
+    experiment_world(world)  # the day arm would be trimmed on 2031-03-01
+    world.run(FLEET_GUIDANCE_TODAY=today, FLEET_GUIDANCE_ARM="trimmed", **REMOTE)
+    assert installed(world) == "full"
+    assert world.urls() == [world.raw_url]
+    assert [r[2:4] for r in world.arm_lines()] == [["full", "cloud-full"]]
+
+
+@posix_only
+@pytest.mark.parametrize("order", [("plugin", "arm"), ("arm", "plugin")])
+def test_both_hooks_in_one_home_leave_the_arm_hooks_install_in_either_order(world, order):
+    experiment_world(world)
+    arm = arm_hook(world)
+    # The day's laptop arm is full; the arm hook draws trimmed for this session.
+    for which in order:
+        if which == "plugin":
+            world.run(FLEET_GUIDANCE_TODAY="2031-03-02", **REMOTE)
+        else:
+            run_arm_hook(world, arm, FLEET_GUIDANCE_TODAY="2031-03-02", FLEET_GUIDANCE_RANDOM="0")
+    assert installed(world) == "trimmed"
+    # A resume or fork runs the plugin hook again: still the arm hook's install.
+    world.run(FLEET_GUIDANCE_TODAY="2031-03-02", **REMOTE)
+    assert installed(world) == "trimmed"
+    assert world.claude_md.read_text(encoding="utf-8").count("BEGIN FLEET GUIDANCE") == 1
+
+
+@posix_only
+def test_the_arm_hook_then_the_next_sessions_full_draw_switches_back(world):
+    experiment_world(world)
+    arm = arm_hook(world)
+    run_arm_hook(world, arm, FLEET_GUIDANCE_TODAY="2031-03-02", FLEET_GUIDANCE_RANDOM="0")
+    world.run(FLEET_GUIDANCE_TODAY="2031-03-02", **REMOTE)  # resume
+    run_arm_hook(world, arm, FLEET_GUIDANCE_TODAY="2031-03-02", FLEET_GUIDANCE_RANDOM="99")
+    assert installed(world) == "full"
 
 
 # =================================================================================

@@ -46,8 +46,9 @@
 # FLEET_GUIDANCE_FETCH_TIMEOUT=<1-60> is how many seconds the git fetch may run
 # before the watchdog stops it and the bundled copy is installed (default 15;
 # any other value means 15). Raise it for a slow link, but the plugin's hook
-# entry allows 30 s in all and the download can take 5 s of that, so a value
-# above 25 can outlast the hook and leave no verdict. The tests set it to 1 and
+# entry allows 30 s in all, and the downloads can take up to 10 s of that
+# (base.md 5 s, the experiment's schedule 2 s and trimmed file 3 s), so a value
+# above 20 can outlast the hook and leave no verdict. The tests set it to 1 and
 # stall the fetch to exercise the watchdog.
 # FLEET_GIT_HOOKS=off opts out of the git hook install. Without it, in a hosted
 # session (CLAUDE_CODE_REMOTE=true, git 2.54+), the refreshed fleet-memory.sh
@@ -69,7 +70,18 @@
 # Knobs: FLEET_GUIDANCE_ARM=full|trimmed forces an arm (opt-out and tests);
 # FLEET_GUIDANCE_TODAY=YYYY-MM-DD replaces today's date (tests). Each choice is
 # appended to ${XDG_STATE_HOME:-$HOME/.local/state}/fleet-guidance/arm-log.tsv;
-# a logging failure never changes what is installed.
+# a logging failure never changes what is installed (XDG_STATE_HOME counts only
+# when it is an absolute path). The day is read with TZ=America/New_York and used
+# only when `date +%Z` says EST or EDT: a machine without zoneinfo would answer
+# in UTC, so the schedule then counts as unavailable (full).
+# In a claude.ai cloud session (CLAUDE_CODE_REMOTE=true) the per-session arm hook
+# that scripts/cloud-env-setup.sh writes to ~/.claude/fleet-guidance-arm/ is the
+# one experiment writer: when it exists this hook does nothing after the skip and
+# payload checks above, so a resume or fork cannot reinstall the day's arm; when
+# it does not (an old environment snapshot) this hook installs the FULL file only.
+# When a failure falls back to the bundled copy while an arm-log entry shows the
+# installed block is a trimmed one, the bundled copy is installed at the block's
+# own stamp so it replaces the trimmed block instead of being kept out by it.
 #
 # Never reads stdin. Always exits 0: a broken delivery must not break a session.
 set -uo pipefail
@@ -95,10 +107,88 @@ case "${FLEET_GUIDANCE_SKIP:-}" in
     ;;
 esac
 
-# Install the bundled copy, say so, and stop.
+# In a cloud session the arm hook is the single experiment writer (see the header).
+remote_full=0
+if [ "${CLAUDE_CODE_REMOTE:-}" = true ]; then
+  [ -f "$HOME/.claude/fleet-guidance-arm/on-session-start.sh" ] && exit 0
+  remote_full=1
+fi
+
+# Today in America/New_York, only when the zone really is Eastern: without
+# zoneinfo `date` answers in UTC and the day could be wrong. FLEET_GUIDANCE_TODAY
+# (tests) replaces it.
+today=""
+zone="${FLEET_GUIDANCE_TZ:-America/New_York}"  # FLEET_GUIDANCE_TZ is for tests
+case "$(TZ="$zone" date +%Z 2>/dev/null)" in
+  EST|EDT) today="$(TZ="$zone" date +%F 2>/dev/null)" ;;
+esac
+if [[ "${FLEET_GUIDANCE_TODAY:-}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+  today="$FLEET_GUIDANCE_TODAY"
+fi
+
+# The arm log's directory: XDG_STATE_HOME only when it is an absolute path.
+state_dir() {
+  local base="${XDG_STATE_HOME:-}"
+  case "$base" in /*) ;; *) base="$HOME/.local/state" ;; esac
+  printf '%s/fleet-guidance' "$base"
+}
+
+sha8_of() { # file -> first 8 hex of its sha256, or -
+  local d=""
+  if command -v sha256sum >/dev/null 2>&1; then d="$(sha256sum < "$1" 2>/dev/null)"
+  elif command -v shasum >/dev/null 2>&1; then d="$(shasum -a 256 < "$1" 2>/dev/null)"; fi
+  d="${d:0:8}"
+  [[ "$d" =~ ^[0-9a-f]{8}$ ]] && printf '%s' "$d" || printf -- '-'
+}
+
+# One tab-separated line per session: time, today, arm, reason, payload digest,
+# _agent-guidance commit. Any failure here is ignored.
+log_row() { # arm reason payload-file sha
+  { local dir
+    dir="$(state_dir)"
+    mkdir -p -- "$dir" \
+      && printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${today:--}" \
+        "$1" "$2" "$(sha8_of "$3")" "${4:--}" >> "$dir/arm-log.tsv"
+  } >/dev/null 2>&1 || true
+}
+
+# Prints the delivered stamp of the installed block when that block is a trimmed
+# one this hook installed (its version is the digest of a trimmed row in the arm
+# log); fails otherwise. The block is read the way fleet-memory.sh reads it.
+trimmed_installed_stamp() {
+  local dest="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/CLAUDE.md" log meta ver del
+  log="$(state_dir)/arm-log.tsv"
+  [ -f "$log" ] && [ -f "$dest" ] || return 1
+  meta="$(awk '
+    $0 == "<!-- BEGIN FLEET GUIDANCE (managed by _agent-guidance) — DO NOT EDIT -->" { inside=1; next }
+    $0 == "<!-- END FLEET GUIDANCE -->" { inside=0 }
+    inside && /^<!-- fleet-guidance-version: / && !v { v=$0 }
+    inside && /^<!-- fleet-guidance-delivered: / && !d { d=$0 }
+    END { print v; print d }
+  ' "$dest" 2>/dev/null)" || return 1
+  ver="${meta%%$'\n'*}"; del="${meta#*$'\n'}"
+  ver="${ver#<!-- fleet-guidance-version: }"; ver="${ver% -->}"
+  del="${del#<!-- fleet-guidance-delivered: }"; del="${del% -->}"
+  [[ "$ver" =~ ^[0-9a-f]{8}$ && "$del" =~ ^[0-9]{1,10}$ ]] || return 1
+  awk -F'\t' -v v="$ver" '$3 == "trimmed" && $5 == v { f=1 } END { exit !f }' "$log" 2>/dev/null \
+    || return 1
+  printf '%s' "$del"
+}
+
+# Install the bundled copy, say so, and stop. A trimmed block this hook installed
+# would outrank the bundled copy's stamp 0 and be kept, so the bundled copy goes
+# in at that block's own stamp, which replaces it.
 fall_back() {
-  env -u FLEET_GUIDANCE_PAYLOAD -u FLEET_GUIDANCE_PAYLOAD_STAMP FLEET_GUIDANCE_OWNER=1 \
-    "$BASH" "$HERE/fleet-memory.sh"
+  local keep
+  if keep="$(trimmed_installed_stamp)"; then
+    env -u FLEET_GUIDANCE_PAYLOAD FLEET_GUIDANCE_OWNER=1 \
+      FLEET_GUIDANCE_PAYLOAD="$HERE/fleet-guidance.md" FLEET_GUIDANCE_PAYLOAD_STAMP="$keep" \
+      "$BASH" "$HERE/fleet-memory.sh"
+    log_row full fallback "$HERE/fleet-guidance.md" -
+  else
+    env -u FLEET_GUIDANCE_PAYLOAD -u FLEET_GUIDANCE_PAYLOAD_STAMP FLEET_GUIDANCE_OWNER=1 \
+      "$BASH" "$HERE/fleet-memory.sh"
+  fi
   printf "fleet-guidance-source: the adam-anything-anywhere plugin's bundled copy (%s), which can be older than _agent-guidance main\n" "$1"
   exit 0
 }
@@ -308,7 +398,7 @@ read_schedule() {
     [ $(( ${#c} - ${#t} )) -eq $(( ${#k} + 3 )) ] || return 1
   done
   [[ "$c" =~ \"timezone\":\"America/New_York\" ]] || return 1
-  [[ "$c" =~ \"trimmed_payload\":\"$want\" ]] || return 1
+  [[ "$c" == *'"trimmed_payload":"'"$want"'"'* ]] || return 1
   [[ "$c" =~ \"start\":\"([0-9-]+)\" ]] && start="${BASH_REMATCH[1]}" || return 1
   [[ "$c" =~ \"end\":\"([0-9-]+)\" ]] && end="${BASH_REMATCH[1]}" || return 1
   [[ "$c" =~ \"cloud_trimmed_share\":(0|1|0\.[0-9]+|1\.0+)[,\}] ]] && share="${BASH_REMATCH[1]}" || return 1
@@ -337,17 +427,17 @@ read_schedule() {
   echo "schedule ${list[$idx]}"
 }
 
-today="$(TZ=America/New_York date +%F 2>/dev/null)"
-if [[ "${FLEET_GUIDANCE_TODAY:-}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
-  today="$FLEET_GUIDANCE_TODAY"
-fi
-
+if [ "$remote_full" = 1 ]; then
+  # A cloud session on an old snapshot (no arm hook): the full file only.
+  reason=cloud-full
+else
 case "${FLEET_GUIDANCE_ARM:-}" in
   full) reason=override ;;
   trimmed) arm=trimmed; reason=override ;;
   *)
     reason=schedule-unavailable
-    if curl -q -fsS --proto '=https' --proto-redir '=https' --connect-timeout 3 --max-time 3 \
+    if [ -n "$today" ] \
+        && curl -q -fsS --proto '=https' --proto-redir '=https' --connect-timeout 2 --max-time 2 \
         --max-filesize 65536 -o "$tmp/schedule.json" \
         "$raw/experiments/trimmed-guidance/schedule.json" >/dev/null 2>&1; then
       verdict="$(read_schedule "$tmp/schedule.json" "$today" "$trimmed_path")" || verdict=""
@@ -359,10 +449,11 @@ case "${FLEET_GUIDANCE_ARM:-}" in
     fi
     ;;
 esac
+fi
 
 if [ "$arm" = trimmed ]; then
   # The same limits and the same header check as base.md; any failure is full.
-  if curl -q -fsS --proto '=https' --proto-redir '=https' --connect-timeout 3 --max-time 5 \
+  if curl -q -fsS --proto '=https' --proto-redir '=https' --connect-timeout 3 --max-time 3 \
         --max-filesize 1048576 -o "$tmp/trimmed.md" "$raw/$trimmed_path" >/dev/null 2>&1 \
       && size="$(wc -c < "$tmp/trimmed.md" 2>/dev/null | tr -d ' ')" \
       && [[ "$size" =~ ^[0-9]+$ ]] && [ "$size" -gt 0 ] && [ "$size" -le 1048576 ] \
@@ -374,21 +465,7 @@ if [ "$arm" = trimmed ]; then
   fi
 fi
 
-# One tab-separated line per session; any failure here is ignored.
-log_arm() {
-  local dir="${XDG_STATE_HOME:-$HOME/.local/state}/fleet-guidance" digest=""
-  if command -v sha256sum >/dev/null 2>&1; then
-    digest="$(sha256sum < "$payload" 2>/dev/null)"
-  elif command -v shasum >/dev/null 2>&1; then
-    digest="$(shasum -a 256 < "$payload" 2>/dev/null)"
-  fi
-  digest="${digest:0:8}"
-  [[ "$digest" =~ ^[0-9a-f]{8}$ ]] || digest=-
-  mkdir -p -- "$dir" \
-    && printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$today" \
-      "$arm" "$reason" "$digest" "$sha" >> "$dir/arm-log.tsv"
-}
-{ log_arm; } >/dev/null 2>&1 || true
+log_row "$arm" "$reason" "$payload" "$sha"
 
 env -u FLEET_GUIDANCE_PAYLOAD_STAMP FLEET_GUIDANCE_OWNER=1 \
   FLEET_GUIDANCE_PAYLOAD="$payload" \

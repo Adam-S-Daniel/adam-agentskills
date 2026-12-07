@@ -203,6 +203,11 @@ fleet_guidance_install() (
   header=$'# AGENTS.md\n\n> **Managed by [`_agent-guidance`].**'
   n="$(LC_ALL=C; printf '%s' "${#header}")"
   [ "$(head -c "$n" "$tmp/base.md"; printf x)" = "${header}x" ] || fail "base.md failed validation"
+  # Kept beside the per-session arm hook (below), which puts this copy back when
+  # a trimmed block would otherwise stay installed. Never fatal.
+  { mkdir -p "$user_claude/fleet-guidance-arm" \
+      && cp "$tmp/base.md" "$user_claude/fleet-guidance-arm/saved-base.md" \
+      && printf '%s\n' "$stamp" > "$user_claude/fleet-guidance-arm/saved-stamp"; } 2>/dev/null || true
   # HOME is the home the session runs as, the parent of the .claude dir above.
   env HOME="${user_claude%/.claude}" FLEET_GUIDANCE_OWNER=1 \
     FLEET_GUIDANCE_PAYLOAD="$tmp/base.md" FLEET_GUIDANCE_PAYLOAD_STAMP="$stamp" \
@@ -219,8 +224,9 @@ printf '%s\n' "${fleet_out#$'\n'}"
 # window, draws the arm for each new session and installs the trimmed file or
 # re-installs the full one. The settings.json above registers it for `startup`
 # only. It runs the same verified installer the owner block keeps in
-# $fleet_hook_dir and checks its digest again; it prints nothing to stdout and
-# every failure leaves the snapshot's full file alone. Never fatal.
+# $fleet_hook_dir and checks its digest again; it prints nothing to stdout. It is
+# the ONLY experiment writer in a cloud session: the plugin's own hook stands
+# aside when this file exists (the two would otherwise race). Never fatal.
 arm_dir="$user_claude/fleet-guidance-arm"
 if mkdir -p "$arm_dir" 2>/dev/null; then
   {
@@ -237,13 +243,19 @@ if mkdir -p "$arm_dir" 2>/dev/null; then
 # the experiment is running: trimmed installs the trimmed file, full re-installs
 # base.md (so a trimmed block left by an earlier session in a reused container
 # cannot linger). Both use the same stamp, so each replaces the other. Outside
-# the window, or on any failure, it does nothing and the snapshot's full file
-# stays. It prints nothing to stdout (a SessionStart hook's stdout becomes
-# session context); the installer's verdict goes to stderr.
-# Knobs: FLEET_GUIDANCE_SKIP, FLEET_GUIDANCE_ARM=full|trimmed,
-# FLEET_GUIDANCE_RANDOM=0-99 and FLEET_GUIDANCE_TODAY=YYYY-MM-DD (the last two
-# for tests). Every curl and git call is bounded; worst case with the network
-# down is about 10 s, well inside the hook's timeout.
+# the window, or when the schedule is unusable, it installs base.md at main's
+# HEAD: the plugin's own hook stands aside in a cloud session when this file
+# exists, so this is also the refresh. When the network or base.md fails and the
+# installed block is a trimmed one this hook put there, it puts back the full
+# copy setup saved (saved-base.md, at the higher of its stamp and the block's),
+# so no failure leaves a trimmed block in place. It prints nothing to stdout (a
+# SessionStart hook's stdout becomes session context); the installer's verdict
+# goes to stderr.
+# Knobs: FLEET_GUIDANCE_SKIP, FLEET_GUIDANCE_ARM=full|trimmed, and for tests
+# FLEET_GUIDANCE_RANDOM=0-99, FLEET_GUIDANCE_RANDOM_SOURCE=<file the draw is read
+# from instead of /dev/urandom>, FLEET_GUIDANCE_TODAY=YYYY-MM-DD and
+# FLEET_GUIDANCE_TZ=<zone name>. Every curl and git call is bounded; the worst
+# case is about 10 s (git) + 3 s + 5 s + 5 s, well inside the hook's timeout.
 set -uo pipefail
 
 case "${FLEET_GUIDANCE_SKIP:-}" in
@@ -301,7 +313,7 @@ read_schedule() {
     [ $(( ${#c} - ${#t} )) -eq $(( ${#k} + 3 )) ] || return 1
   done
   [[ "$c" =~ \"timezone\":\"America/New_York\" ]] || return 1
-  [[ "$c" =~ \"trimmed_payload\":\"$want\" ]] || return 1
+  [[ "$c" == *'"trimmed_payload":"'"$want"'"'* ]] || return 1
   [[ "$c" =~ \"start\":\"([0-9-]+)\" ]] && start="${BASH_REMATCH[1]}" || return 1
   [[ "$c" =~ \"end\":\"([0-9-]+)\" ]] && end="${BASH_REMATCH[1]}" || return 1
   [[ "$c" =~ \"cloud_trimmed_share\":(0|1|0\.[0-9]+|1\.0+)[,\}] ]] && share="${BASH_REMATCH[1]}" || return 1
@@ -330,7 +342,14 @@ read_schedule() {
   echo "schedule ${list[$idx]}"
 }
 
-today="$(TZ=America/New_York date +%F 2>/dev/null)"
+# Today in America/New_York, only when the zone really is Eastern: without
+# zoneinfo `date` answers in UTC and the day could be wrong, so the schedule then
+# counts as unavailable. FLEET_GUIDANCE_TODAY (tests) replaces it.
+zone="${FLEET_GUIDANCE_TZ:-America/New_York}"
+today=""
+case "$(TZ="$zone" date +%Z 2>/dev/null)" in
+  EST|EDT) today="$(TZ="$zone" date +%F 2>/dev/null)" ;;
+esac
 if [[ "${FLEET_GUIDANCE_TODAY:-}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
   today="$FLEET_GUIDANCE_TODAY"
 fi
@@ -342,27 +361,68 @@ record() { # arm reason payload-file-or-empty
     d="$(sha256sum < "$3" 2>/dev/null)"; d="${d:0:8}"
     [[ "$d" =~ ^[0-9a-f]{8}$ ]] || d=-
   fi
-  printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$today" "$1" "$2" "$d" "${sha:--}" \
+  printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${today:--}" "$1" "$2" "$d" "${sha:--}" \
     >> "$log"
 }
 safely_record() { { record "$@"; } >/dev/null 2>&1 || true; }
+
+install_payload() { # file stamp
+  env HOME="$home" FLEET_GUIDANCE_OWNER=1 \
+    FLEET_GUIDANCE_PAYLOAD="$1" FLEET_GUIDANCE_PAYLOAD_STAMP="$2" \
+    bash "$hook" >&2 </dev/null || true
+}
+
+# When the installed block is a TRIMMED one this hook installed (its version is
+# the digest of a trimmed row in the arm log), put the full copy setup saved
+# back, at the higher of its stamp and the block's so it replaces that block. A
+# full block from anywhere else is never touched.
+restore_saved() { # why
+  local saved="$here/saved-base.md" dest="${CLAUDE_CONFIG_DIR:-$home/.claude}/CLAUDE.md"
+  local meta ver del sstamp use
+  [ -f "$saved" ] && [ -f "$dest" ] && [ -f "$log" ] || return 0
+  meta="$(awk '
+    $0 == "<!-- BEGIN FLEET GUIDANCE (managed by _agent-guidance) — DO NOT EDIT -->" { inside=1; next }
+    $0 == "<!-- END FLEET GUIDANCE -->" { inside=0 }
+    inside && /^<!-- fleet-guidance-version: / && !v { v=$0 }
+    inside && /^<!-- fleet-guidance-delivered: / && !d { d=$0 }
+    END { print v; print d }
+  ' "$dest" 2>/dev/null)" || return 0
+  ver="${meta%%$'\n'*}"; del="${meta#*$'\n'}"
+  ver="${ver#<!-- fleet-guidance-version: }"; ver="${ver% -->}"
+  del="${del#<!-- fleet-guidance-delivered: }"; del="${del% -->}"
+  [[ "$ver" =~ ^[0-9a-f]{8}$ && "$del" =~ ^[0-9]{1,10}$ ]] || return 0
+  awk -F'\t' -v v="$ver" '$3 == "trimmed" && $5 == v { f=1 } END { exit !f }' "$log" 2>/dev/null \
+    || return 0
+  sstamp="$(cat "$here/saved-stamp" 2>/dev/null)"
+  [[ "$sstamp" =~ ^[0-9]{1,10}$ ]] || sstamp=0
+  use=$((10#$sstamp))
+  [ $((10#$del)) -le "$use" ] || use=$((10#$del))
+  install_payload "$saved" "$use"
+  safely_record full "restored-$1" "$saved"
+}
+# The network or main's commit is not reachable: nothing new can be installed.
+network_down() {
+  safely_record full network-unavailable ""
+  restore_saved network-unavailable
+  exit 0
+}
 
 # main's HEAD commit and its committer time (the stamp), as the setup script does.
 g=(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR -u GIT_INDEX_FILE
    -u GIT_OBJECT_DIRECTORY -u GIT_ALTERNATE_OBJECT_DIRECTORIES
    -u GIT_SHALLOW_FILE -u GIT_NAMESPACE -u GIT_GRAFT_FILE
    GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never GIT_ASKPASS=)
-"${g[@]}" git init -q --bare --template= "$tmp/g" >/dev/null 2>&1 || exit 0
+"${g[@]}" git init -q --bare --template= "$tmp/g" >/dev/null 2>&1 || network_down
 "${g[@]}" timeout -k 2 10 git --git-dir="$tmp/g" \
   -c credential.helper= -c core.askPass= -c core.hooksPath=/dev/null \
   -c protocol.allow=never -c protocol.https.allow=always \
   fetch -q --no-tags --depth=1 --filter=tree:0 \
-  https://github.com/Adam-S-Daniel/_agent-guidance refs/heads/main >/dev/null 2>&1 || exit 0
-line="$("${g[@]}" git --git-dir="$tmp/g" log -1 --no-show-signature --format='%H %ct' FETCH_HEAD 2>/dev/null)" || exit 0
+  https://github.com/Adam-S-Daniel/_agent-guidance refs/heads/main >/dev/null 2>&1 || network_down
+line="$("${g[@]}" git --git-dir="$tmp/g" log -1 --no-show-signature --format='%H %ct' FETCH_HEAD 2>/dev/null)" || network_down
 line="${line//$'\r'/}"
 sha="${line%% *}"
 stamp="${line#* }"
-[[ "$sha" =~ ^[0-9a-f]{40}$ && "$stamp" =~ ^[1-9][0-9]{0,9}$ ]] || exit 0
+[[ "$sha" =~ ^[0-9a-f]{40}$ && "$stamp" =~ ^[1-9][0-9]{0,9}$ ]] || network_down
 
 fetch() { # url out maxbytes seconds
   curl -q -fsS --proto '=https' --proto-redir '=https' --connect-timeout 3 --max-time "$4" \
@@ -374,11 +434,6 @@ valid() { # file: nonempty, within 1 MiB, starting with the header every base.md
   [[ "$size" =~ ^[0-9]+$ ]] && [ "$size" -gt 0 ] && [ "$size" -le 1048576 ] \
     && [ "$(head -c "$n" "$1"; printf x)" = "${header}x" ]
 }
-install_payload() { # file
-  env HOME="$home" FLEET_GUIDANCE_OWNER=1 \
-    FLEET_GUIDANCE_PAYLOAD="$1" FLEET_GUIDANCE_PAYLOAD_STAMP="$stamp" \
-    bash "$hook" >&2 </dev/null || true
-}
 
 arm=""
 reason=""
@@ -387,13 +442,13 @@ case "${FLEET_GUIDANCE_ARM:-}" in
   *)
     draw="${FLEET_GUIDANCE_RANDOM:-}"
     if ! [[ "$draw" =~ ^[0-9]{1,2}$ ]]; then
-      draw="$(od -An -N4 -tu4 /dev/urandom 2>/dev/null | tr -d ' \n')"
+      draw="$(od -An -N4 -tu4 "${FLEET_GUIDANCE_RANDOM_SOURCE:-/dev/urandom}" 2>/dev/null | tr -d ' \n')"
       if [[ "$draw" =~ ^[0-9]{1,10}$ ]]; then draw=$((10#$draw % 100)); else draw=; fi
     fi
     reason=schedule-unavailable
-    # No draw (no /dev/urandom) means no experiment: read_schedule would take an
-    # empty draw for a laptop.
-    if [ -n "$draw" ] \
+    # No draw (no /dev/urandom) or no Eastern date means no experiment:
+    # read_schedule would take an empty draw for a laptop.
+    if [ -n "$draw" ] && [ -n "$today" ] \
         && fetch "$raw/$sha/experiments/trimmed-guidance/schedule.json" "$tmp/schedule.json" 65536 3; then
       verdict="$(read_schedule "$tmp/schedule.json" "$today" "$trimmed_path" "$draw")" || verdict=""
       case "$verdict" in
@@ -404,8 +459,8 @@ case "${FLEET_GUIDANCE_ARM:-}" in
     fi
     ;;
 esac
-# Not in the experiment (or the schedule is unusable): leave what is installed.
-if [ -z "$arm" ]; then safely_record full "$reason" ""; exit 0; fi
+# Not in the experiment (or the schedule is unusable): the full file.
+[ -n "$arm" ] || arm=full
 
 payload=""
 if [ "$arm" = trimmed ]; then
@@ -421,11 +476,12 @@ if [ -z "$payload" ]; then
     payload="$tmp/base.md"
   else
     safely_record full base-download-failed ""
+    restore_saved base-download-failed
     exit 0
   fi
 fi
 safely_record "$arm" "$reason" "$payload"
-install_payload "$payload"
+install_payload "$payload" "$stamp"
 exit 0
 ARMHOOK
   } > "$arm_dir/on-session-start.sh" 2>/dev/null \

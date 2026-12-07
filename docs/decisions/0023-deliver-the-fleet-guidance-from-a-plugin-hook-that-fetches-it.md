@@ -270,19 +270,30 @@ an arm.
   today's date in America/New_York and appends each choice to
   `${XDG_STATE_HOME:-$HOME/.local/state}/fleet-guidance/arm-log.tsv`.
 - **Cloud:** arms are drawn **per session**, not per setup. The setup script
-  still installs the full file into the environment snapshot, exactly as before,
-  and additionally writes `/root/.claude/fleet-guidance-arm/on-session-start.sh`
-  and registers it as a user-scope `SessionStart` hook (matcher `startup` only,
-  so a resume or compaction never switches arms mid-session). Inside the
-  schedule's window it draws trimmed with the schedule's `cloud_trimmed_share`
-  and installs the trimmed file, or re-installs `base.md` so a trimmed block left
-  by an earlier session in a reused container cannot linger. Outside the window,
-  or on any failure, it does nothing and the snapshot's full file stays. It
-  prints nothing to stdout and logs to `fleet-guidance-arm/arm-log.tsv`. Nothing
-  at setup time tells a scheduled routine session from an interactive one, so
-  every session draws. A merged change to the setup script reaches an
-  environment when its roughly 7-day setup cache expires or its setup text
-  changes.
+  still installs the full file into the environment snapshot, exactly as before
+  (and keeps that copy and its stamp beside the hook), and additionally writes
+  `/root/.claude/fleet-guidance-arm/on-session-start.sh` and registers it as a
+  user-scope `SessionStart` hook (matcher `startup` only, so a resume or
+  compaction never switches arms mid-session). Inside the schedule's window it
+  draws trimmed with the schedule's `cloud_trimmed_share` and installs the
+  trimmed file, or installs `base.md` so a trimmed block left by an earlier
+  session in a reused container cannot linger; outside the window, or when the
+  schedule is unusable, it installs `base.md` too. When the network or `base.md`
+  fails and the installed block is a trimmed one this hook put there, it puts the
+  saved full copy back at the higher of the two stamps. It prints nothing to
+  stdout and logs to `fleet-guidance-arm/arm-log.tsv`. Nothing at setup time
+  tells a scheduled routine session from an interactive one, so every session
+  draws. A merged change to the setup script reaches an environment when its
+  roughly 7-day setup cache expires or its setup text changes.
+- **One writer in the cloud:** the plugin hook also runs in cloud sessions, so
+  when `CLAUDE_CODE_REMOTE=true` and the arm hook file exists the plugin hook
+  does nothing after its skip and payload checks (a resume or fork cannot reinstall
+  the day's laptop arm), and the arm hook does the refresh. On an old snapshot
+  without the arm hook, the plugin hook installs the full file only.
+- **Fallbacks:** a plugin-hook fallback to the bundled copy after a trimmed
+  install passes the block's own stamp, so the bundled copy replaces it instead
+  of being kept out by it. The day is read only when `date +%Z` says EST or EDT in
+  America/New_York; without zoneinfo the schedule counts as unavailable.
 
 This is an experiment switch, not a new delivery design. **End it** by letting
 the schedule's end date pass or by deleting the schedule file on `_agent-guidance`

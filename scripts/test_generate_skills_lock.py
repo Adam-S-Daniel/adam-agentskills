@@ -14177,7 +14177,7 @@ def test_a_zone_without_eastern_time_makes_the_schedule_unavailable(arm_world):
 @_ONLY_POSIX
 def test_a_zone_that_reads_as_eastern_time_is_used(arm_world):
     arm_world.setup()
-    arm_world.session(FLEET_GUIDANCE_TZ="EST5EDT", FLEET_GUIDANCE_RANDOM="0")
+    arm_world.session(FLEET_GUIDANCE_TZ="EST5EDT,M3.2.0,M11.1.0", FLEET_GUIDANCE_RANDOM="0")  # needs no zoneinfo
     assert [r[3] for r in arm_world.log_rows()] == ["outside-window"]  # the fixture is 2031
 
 

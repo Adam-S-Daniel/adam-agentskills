@@ -1845,7 +1845,7 @@ def test_a_zone_without_eastern_time_makes_the_schedule_unavailable(world):
 @posix_only
 def test_a_zone_that_reads_as_eastern_time_is_used(world):
     experiment_world(world)
-    world.run(FLEET_GUIDANCE_TZ="EST5EDT")  # a POSIX zone string needs no zoneinfo
+    world.run(FLEET_GUIDANCE_TZ="EST5EDT,M3.2.0,M11.1.0")  # a POSIX zone string with rules needs no zoneinfo
     assert world.schedule_url in world.urls()
     assert [r[3] for r in world.arm_lines()] == ["outside-window"]  # the fixture is 2031
 

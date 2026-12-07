@@ -258,18 +258,31 @@ three files above are runtime changes, so the pull request waits on the
 
 ## Update 2026-12-07: a temporary trimmed-guidance experiment switch
 
-For a three-week test, `on-session-start.sh` (laptop) and `scripts/cloud-env-setup.sh`
-(cloud) choose between `base.md` and a trimmed file. Both fetch
+For a three-week test, the laptop hook and the cloud sessions choose between
+`base.md` and a trimmed file. Both fetch
 `experiments/trimmed-guidance/schedule.json` from `_agent-guidance` at the same
-commit as `base.md` and read it in bash, with no JSON tool. A laptop follows the
-schedule's `laptop_arms` for today's date in America/New_York; a cloud setup draws
-the schedule's `cloud_trimmed_share` (nothing at setup time tells a scheduled
-routine session from an interactive one, so every setup draws). The trimmed file
-is installed with the same stamp as `base.md`, so a later session with the other
-arm replaces the block in either direction. `FLEET_GUIDANCE_ARM=full|trimmed`
-forces an arm. The laptop appends each choice to
-`${XDG_STATE_HOME:-$HOME/.local/state}/fleet-guidance/arm-log.tsv`; the cloud
-line `fleet-guidance-source:` gains ` arm=<arm>`.
+commit as `base.md` and read it in bash, with no JSON tool. The trimmed file is
+installed with the same stamp as `base.md`, so a session with the other arm
+replaces the block in either direction. `FLEET_GUIDANCE_ARM=full|trimmed` forces
+an arm.
+
+- **Laptop:** `on-session-start.sh` follows the schedule's `laptop_arms` for
+  today's date in America/New_York and appends each choice to
+  `${XDG_STATE_HOME:-$HOME/.local/state}/fleet-guidance/arm-log.tsv`.
+- **Cloud:** arms are drawn **per session**, not per setup. The setup script
+  still installs the full file into the environment snapshot, exactly as before,
+  and additionally writes `/root/.claude/fleet-guidance-arm/on-session-start.sh`
+  and registers it as a user-scope `SessionStart` hook (matcher `startup` only,
+  so a resume or compaction never switches arms mid-session). Inside the
+  schedule's window it draws trimmed with the schedule's `cloud_trimmed_share`
+  and installs the trimmed file, or re-installs `base.md` so a trimmed block left
+  by an earlier session in a reused container cannot linger. Outside the window,
+  or on any failure, it does nothing and the snapshot's full file stays. It
+  prints nothing to stdout and logs to `fleet-guidance-arm/arm-log.tsv`. Nothing
+  at setup time tells a scheduled routine session from an interactive one, so
+  every session draws. A merged change to the setup script reaches an
+  environment when its roughly 7-day setup cache expires or its setup text
+  changes.
 
 This is an experiment switch, not a new delivery design. **End it** by letting
 the schedule's end date pass or by deleting the schedule file on `_agent-guidance`

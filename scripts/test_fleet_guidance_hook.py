@@ -1851,6 +1851,18 @@ def test_a_zone_that_reads_as_eastern_time_is_used(world):
 
 
 @posix_only
+def test_without_zoneinfo_the_written_out_eastern_rules_are_used(world, tmp_path):
+    # Git Bash on Windows has no zone files: the name alone would read as GMT
+    # and turn every day into a full-file day.
+    experiment_world(world)
+    empty = tmp_path / "no-zoneinfo"
+    empty.mkdir()
+    world.run(TZDIR=str(empty))
+    assert world.schedule_url in world.urls()
+    assert [r[3] for r in world.arm_lines()] == ["outside-window"]  # the fixture is 2031
+
+
+@posix_only
 @pytest.mark.parametrize("value", ["relative/dir", "", "~/state"])
 def test_the_log_goes_under_home_unless_xdg_state_home_is_absolute(world, value):
     experiment_world(world)

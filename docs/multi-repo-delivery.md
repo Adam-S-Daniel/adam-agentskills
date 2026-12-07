@@ -169,7 +169,7 @@ nothing for one to fix: see *First: which surface are you on* above.
 # Runs main's scripts/cloud-env-setup.sh from adam-agentskills, which holds the
 # whole setup: change that by pull request, not here. Bump the version on any
 # edit here. Never exits nonzero: that would stop sessions from starting.
-export CLOUD_SETUP_LAUNCHER_VERSION=1 CLOUD_SETUP_LAUNCHER_SHA256=
+export CLOUD_SETUP_LAUNCHER_VERSION=2 CLOUD_SETUP_LAUNCHER_SHA256=
 [ -f "$0" ] && CLOUD_SETUP_LAUNCHER_SHA256=$(sha256sum < "$0" | cut -c1-64)
 r=/home/user/adam-agentskills f=scripts/cloud-env-setup.sh; s=$(mktemp) || exit 0
 if git -C "$r" show "refs/remotes/origin/main:$f" > "$s" 2>/dev/null && [ -s "$s" ]; then

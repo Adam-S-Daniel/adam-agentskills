@@ -14006,7 +14006,7 @@ def _run_owner_block_with_arms(tmp_path, schedule=None, trimmed="Trimmed rule.\n
     env.update(PATH=f"{stubs}{os.pathsep}{os.environ['PATH']}", FLEET_GUIDANCE_RECEIPT="0",
                **env_extra)
     proc = subprocess.run([BASH, str(script)], capture_output=True, text=True,
-                          env=env, timeout=60)
+                          env=env, timeout=60, check=False)
     assert proc.returncode == 0, proc.stderr
     memory_file = home / ".claude" / "CLAUDE.md"
     memory = memory_file.read_text(encoding="utf-8") if memory_file.exists() else ""

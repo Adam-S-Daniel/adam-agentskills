@@ -347,6 +347,12 @@ read_schedule() {
 # counts as unavailable. FLEET_GUIDANCE_TODAY (tests) replaces it.
 zone="${FLEET_GUIDANCE_TZ:-America/New_York}"
 today=""
+# Git Bash on Windows has no zoneinfo, so the name reads as GMT there; the US
+# Eastern rules (since 2007) written out as a POSIX zone need no zone file.
+case "$(TZ="$zone" date +%Z 2>/dev/null)" in
+  EST|EDT) ;;
+  *) [ -n "${FLEET_GUIDANCE_TZ:-}" ] || zone="EST5EDT,M3.2.0,M11.1.0" ;;
+esac
 case "$(TZ="$zone" date +%Z 2>/dev/null)" in
   EST|EDT) today="$(TZ="$zone" date +%F 2>/dev/null)" ;;
 esac

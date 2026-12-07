@@ -14182,6 +14182,15 @@ def test_a_zone_that_reads_as_eastern_time_is_used(arm_world):
 
 
 @_ONLY_POSIX
+def test_without_zoneinfo_the_session_hook_uses_the_written_out_eastern_rules(arm_world, tmp_path):
+    empty = tmp_path / "no-zoneinfo"
+    empty.mkdir()
+    arm_world.setup()
+    arm_world.session(TZDIR=str(empty), FLEET_GUIDANCE_RANDOM="0")
+    assert [r[3] for r in arm_world.log_rows()] == ["outside-window"]  # the fixture is 2031
+
+
+@_ONLY_POSIX
 def test_setup_keeps_the_full_copy_and_its_stamp_beside_the_hook(arm_world):
     arm_world.setup()
     folder = arm_world.user_claude / "fleet-guidance-arm"
@@ -14495,7 +14504,7 @@ def test_launcher_runs_origin_main_not_the_checked_out_branch(tmp_path):
     proc, runs, commit, launcher_sha = _run_launcher(
         tmp_path, checkout=True, curl_body="#!/bin/bash\nexit 99\n")
     assert proc.returncode == 0, proc.stderr
-    assert runs == [f"main 1 checkout {commit} {launcher_sha}"]
+    assert runs == [f"main 2 checkout {commit} {launcher_sha}"]
     assert "cloud-env-setup: exited nonzero" in proc.stdout
 
 

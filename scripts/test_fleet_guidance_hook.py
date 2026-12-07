@@ -76,6 +76,8 @@ HEADER = ("# AGENTS.md\n\n> **Managed by [`_agent-guidance`].**").encode()
 BODY_TAIL = (b"\n> Edit only below the `## Repo-specific additions` header.\n"
              b"> Everything above it will be overwritten on the next sync.\n\n")
 
+SCHEDULE_PATH = "experiments/trimmed-guidance/schedule.json"
+TRIMMED_PATH = "experiments/trimmed-guidance/base-trimmed.md"
 MAX_BYTES = 1048576
 EPOCH = 1700000000  # the committer time of the invented main commit
 REMOTE_URL = "https://github.com/Adam-S-Daniel/_agent-guidance"
@@ -95,6 +97,13 @@ while [ $# -gt 0 ]; do
   shift
 done
 case "$url" in
+  # The experiment files: absent (HTTP 404, curl exit 22) unless a case serves them.
+  */experiments/trimmed-guidance/schedule.json)
+    [ -n "${FAKE_SCHEDULE_BODY:-}" ] || exit 22
+    body="$FAKE_SCHEDULE_BODY"; code="${FAKE_SCHEDULE_EXIT:-0}" ;;
+  */experiments/trimmed-guidance/base-trimmed.md)
+    [ -n "${FAKE_TRIMMED_BODY:-}" ] || exit 22
+    body="$FAKE_TRIMMED_BODY"; code="${FAKE_TRIMMED_EXIT:-0}" ;;
   https://raw.githubusercontent.com/*) body="$FAKE_RAW_BODY"; code="${FAKE_RAW_EXIT:-0}" ;;
   *) exit 6 ;;
 esac
@@ -367,6 +376,8 @@ class World:
         assert real_sleep is not None
         self.install(self.bin / "sleep",
                      FAKE_SLEEP.replace("REAL_SLEEP", shlex.quote(real_sleep)))
+        self.schedule_body = None
+        self.trimmed_body = None
         self.raw_body = tmp_path / "raw.md"
         self.fetched = payload("FETCHED CANARY")
         self.set_raw(self.fetched)
@@ -532,6 +543,8 @@ class World:
             "GIT_CONFIG_GLOBAL": str(self.gitconfig), "GIT_CONFIG_NOSYSTEM": "1",
             "FAKE_CURL_LOG": str(self.log),
             "FAKE_RAW_BODY": str(self.raw_body),
+            **({"FAKE_SCHEDULE_BODY": str(self.schedule_body)} if self.schedule_body else {}),
+            **({"FAKE_TRIMMED_BODY": str(self.trimmed_body)} if self.trimmed_body else {}),
             "FAKE_SLEEP_LOG": str(self.sleep_log),
             "FAKE_PGREP_LOG": str(self.pgrep_log),
             "FAKE_TERM_LOG": str(self.term_log),
@@ -590,6 +603,39 @@ class World:
             found.append(urls[0])
         return found
 
+    def serve_schedule(self, text, **kwargs):
+        """Serve `text` (a dict is dumped as JSON) as the experiment schedule."""
+        if not isinstance(text, str):
+            text = json.dumps(schedule(**kwargs), indent=2) if text is None else json.dumps(text)
+        self.schedule_body = self.tmp / "schedule.json"
+        self.schedule_body.write_text(text, encoding="utf-8")
+
+    def serve_trimmed(self, data: bytes):
+        self.trimmed_body = self.tmp / "trimmed.md"
+        self.trimmed_body.write_bytes(data)
+
+    @property
+    def arm_log(self) -> Path:
+        return self.tmp / "state" / "fleet-guidance" / "arm-log.tsv"
+
+    def arm_lines(self):
+        text = self.arm_log.read_text(encoding="utf-8") if self.arm_log.exists() else ""
+        return [line.split("\t") for line in text.splitlines()]
+
+    def base_urls(self):
+        """Every URL fetched except the experiment switch's two files."""
+        return [u for u in self.urls() if "/experiments/" not in u]
+
+    @property
+    def schedule_url(self) -> str:
+        return (f"https://raw.githubusercontent.com/Adam-S-Daniel/_agent-guidance/"
+                f"{self.sha}/{SCHEDULE_PATH}")
+
+    @property
+    def trimmed_url(self) -> str:
+        return (f"https://raw.githubusercontent.com/Adam-S-Daniel/_agent-guidance/"
+                f"{self.sha}/{TRIMMED_PATH}")
+
     def preinstall(self, canary: str, stamp: int):
         """Install a block by running the bundled fleet-memory.sh directly."""
         source = self.tmp / f"preinstall-{canary.replace(' ', '-')}.md"
@@ -601,6 +647,17 @@ class World:
             cwd=str(self.cwd), stdin=subprocess.DEVNULL, capture_output=True,
             encoding="utf-8", timeout=120)
         assert proc.returncode == 0 and proc.stdout.startswith("fleet-guidance: installed"), proc
+
+
+def schedule(**override) -> dict:
+    """An invented schedule: four days from 2031-03-01, trimmed on days 0 and 2."""
+    base = {
+        "start": "2031-03-01", "end": "2031-03-04", "timezone": "America/New_York",
+        "seed": 12345, "laptop_arms": ["trimmed", "full", "trimmed", "full"],
+        "cloud_trimmed_share": 0.5, "trimmed_payload": TRIMMED_PATH,
+    }
+    base.update(override)
+    return base
 
 
 @pytest.fixture
@@ -654,7 +711,7 @@ def test_a_successful_fetch_installs_the_current_base_md(world):
     assert check_value(world.fetched) not in proc.stdout
 
     # Exactly one request: the raw file at the sha git reported. No API call.
-    assert world.urls() == [world.raw_url]
+    assert world.base_urls() == [world.raw_url]
     for argv in world.curl_calls():
         assert argv[0] == "-q", argv
         assert "--proto" in argv and argv[argv.index("--proto") + 1] == "=https", argv
@@ -725,14 +782,14 @@ def test_a_body_of_exactly_the_size_limit_is_accepted(world):
 def test_fetching_stays_on_for_any_other_fetch_setting(world, value):
     proc = world.run(FLEET_GUIDANCE_FETCH=value)
     assert proc.stdout.startswith("fleet-guidance: installed"), proc.stdout
-    assert world.urls() == [world.raw_url]
+    assert world.base_urls() == [world.raw_url]
 
 
 @posix_only
 def test_an_empty_payload_override_is_not_an_override(world):
     proc = world.run(FLEET_GUIDANCE_PAYLOAD="")
     assert proc.stdout.startswith("fleet-guidance: installed"), proc.stdout
-    assert world.urls() == [world.raw_url]
+    assert world.base_urls() == [world.raw_url]
 
 
 @posix_only
@@ -783,7 +840,7 @@ def test_a_carriage_return_after_the_git_log_is_tolerated(world):
     assert len(lines) == 1 and lines[0].startswith("fleet-guidance: installed"), proc.stdout
     assert verdict_version(proc.stdout) == sha8(world.fetched)
     assert f"fleet-guidance-delivered: {EPOCH}" in world.claude_md.read_text(encoding="utf-8")
-    assert world.urls() == [world.raw_url]
+    assert world.base_urls() == [world.raw_url]
 
 
 @posix_only
@@ -793,7 +850,7 @@ def test_an_inherited_git_dir_cannot_redirect_the_lookup(world):
     before = snapshot(decoy)
     proc = world.run(GIT_DIR=str(decoy))
     assert proc.stdout.startswith("fleet-guidance: installed"), proc.stdout
-    assert world.urls() == [world.raw_url]
+    assert world.base_urls() == [world.raw_url]
     assert snapshot(decoy) == before
 
 
@@ -825,7 +882,7 @@ def test_an_inherited_repo_location_variable_cannot_redirect_the_fetch(world, na
     assert len(lines) == 1 and lines[0].startswith("fleet-guidance: installed"), proc.stdout
     assert verdict_version(proc.stdout) == sha8(world.fetched)
     assert f"fleet-guidance-delivered: {EPOCH}" in world.claude_md.read_text(encoding="utf-8")
-    assert world.urls() == [world.raw_url]
+    assert world.base_urls() == [world.raw_url]
     assert list(scratch.iterdir()) == []
 
 
@@ -860,7 +917,7 @@ def test_a_users_log_showsignature_does_not_break_the_commit_line(world):
     assert len(lines) == 1 and lines[0].startswith("fleet-guidance: installed"), proc.stdout
     assert verdict_version(proc.stdout) == sha8(world.fetched)
     assert f"fleet-guidance-delivered: {EPOCH}" in world.claude_md.read_text(encoding="utf-8")
-    assert world.urls() == [world.raw_url]
+    assert world.base_urls() == [world.raw_url]
 
 
 class Unauthorized(http.server.BaseHTTPRequestHandler):
@@ -1180,7 +1237,7 @@ def test_a_copy_planted_in_the_project_dir_is_ignored(world, kind):
     assert "FETCHED CANARY" in text
     assert "PLANTED CANARY" not in text and "SECRET CANARY" not in text
     assert f"fleet-guidance-delivered: {EPOCH}" in text
-    assert world.urls() == [world.raw_url]  # the fetch path ran
+    assert world.base_urls() == [world.raw_url]  # the fetch path ran
 
 
 @posix_only
@@ -1250,7 +1307,7 @@ def test_a_commit_date_far_in_the_future_is_not_installed_as_the_stamp(world):
     text = world.claude_md.read_text(encoding="utf-8")
     assert "FETCHED CANARY" in text
     assert "fleet-guidance-delivered: 4070908800" not in text
-    assert world.urls() == [world.raw_url]
+    assert world.base_urls() == [world.raw_url]
 
 
 @posix_only
@@ -1258,8 +1315,8 @@ def test_the_download_is_pinned_to_the_commit_that_was_fetched(world):
     world.sha = world.commit(EPOCH + 5)
     proc = world.run()
     assert proc.stdout.startswith("fleet-guidance: installed"), proc.stdout
-    assert world.urls() == [world.raw_url]
-    assert world.sha in world.urls()[0]
+    assert world.base_urls() == [world.raw_url]
+    assert world.sha in world.base_urls()[0]
     assert f"fleet-guidance-delivered: {EPOCH + 5}" in world.claude_md.read_text(encoding="utf-8")
 
 
@@ -1267,7 +1324,7 @@ def test_the_download_is_pinned_to_the_commit_that_was_fetched(world):
 def test_a_failed_download_falls_back_to_the_bundled_copy(world):
     proc = world.run(FAKE_RAW_EXIT="22")
     assert_bundled_fallback(world, proc, "the base.md download failed")
-    assert world.urls() == [world.raw_url]
+    assert world.base_urls() == [world.raw_url]
 
 
 BAD_RAW_BODIES = [
@@ -1285,7 +1342,7 @@ def test_a_download_that_fails_validation_falls_back(world, body):
     world.set_raw(body)
     proc = world.run()
     assert_bundled_fallback(world, proc, "the downloaded base.md failed validation")
-    assert world.urls() == [world.raw_url]
+    assert world.base_urls() == [world.raw_url]
 
 
 @posix_only
@@ -1387,7 +1444,7 @@ def test_every_path_passes_owner_on_to_fleet_memory(world, path, extra):
     lines, proc = run_with_stub_fleet_memory(world, FLEET_GUIDANCE_OWNER="0", **extra)
     assert lines == ["1"], (path, lines, proc.stdout)
     if path == "fetched payload":
-        assert world.urls() == [world.raw_url]
+        assert world.base_urls() == [world.raw_url]
 
 
 def test_owner_is_not_exported_beyond_the_fleet_memory_command():
@@ -1403,7 +1460,7 @@ def test_owner_is_not_exported_beyond_the_fleet_memory_command():
 def test_skip_values_that_mean_off_do_not_skip(world, value):
     proc = world.run(FLEET_GUIDANCE_SKIP=value)
     assert proc.stdout.startswith("fleet-guidance: installed"), proc.stdout
-    assert world.urls() == [world.raw_url]
+    assert world.base_urls() == [world.raw_url]
 
 
 @posix_only
@@ -1439,6 +1496,278 @@ def test_a_block_delivered_earlier_than_the_fetched_commit_is_replaced(world):
     text = world.claude_md.read_text(encoding="utf-8")
     assert "FETCHED CANARY" in text and "OLDER CANARY" not in text
     assert f"fleet-guidance-delivered: {EPOCH}" in text
+
+
+# =================================================================================
+# The experiment switch (ADR 0023, "Update 2026-12"): trimmed or full by schedule
+# =================================================================================
+
+TRIMMED = payload("TRIMMED CANARY")
+
+
+def experiment_world(world: World, **kwargs) -> World:
+    world.serve_schedule(None, **kwargs)
+    world.serve_trimmed(TRIMMED)
+    return world
+
+
+def installed(world: World) -> str:
+    """Which payload the user memory holds: full, trimmed or none."""
+    text = world.claude_md.read_text(encoding="utf-8") if world.claude_md.exists() else ""
+    assert not ("FETCHED CANARY" in text and "TRIMMED CANARY" in text), text
+    return ("full" if "FETCHED CANARY" in text
+            else "trimmed" if "TRIMMED CANARY" in text else "none")
+
+
+@posix_only
+def test_a_trimmed_day_installs_the_trimmed_file_with_the_same_stamp(world):
+    experiment_world(world)
+    proc = world.run(FLEET_GUIDANCE_TODAY="2031-03-01")
+    assert proc.stdout.startswith("fleet-guidance: installed"), proc.stdout
+    assert verdict_version(proc.stdout) == sha8(TRIMMED)
+    assert installed(world) == "trimmed"
+    text = world.claude_md.read_text(encoding="utf-8")
+    assert_check_line_before_end_marker(text, TRIMMED)
+    assert f"fleet-guidance-delivered: {EPOCH}" in text
+    assert world.urls() == [world.raw_url, world.schedule_url, world.trimmed_url]
+    assert_temp_dir_gone(world)
+
+
+@posix_only
+def test_a_full_day_installs_base_md_and_never_fetches_the_trimmed_file(world):
+    experiment_world(world)
+    proc = world.run(FLEET_GUIDANCE_TODAY="2031-03-02")
+    assert verdict_version(proc.stdout) == sha8(world.fetched)
+    assert installed(world) == "full"
+    assert world.urls() == [world.raw_url, world.schedule_url]
+
+
+@posix_only
+@pytest.mark.parametrize("today", ["2031-02-28", "2031-03-05", "2040-01-01"])
+def test_outside_the_window_installs_base_md(world, today):
+    experiment_world(world)
+    world.run(FLEET_GUIDANCE_TODAY=today)
+    assert installed(world) == "full"
+    assert world.trimmed_url not in world.urls()
+    assert [row[2:4] for row in world.arm_lines()] == [["full", "outside-window"]]
+
+
+@posix_only
+def test_the_last_day_of_the_window_counts(world):
+    experiment_world(world, laptop_arms=["full", "full", "full", "trimmed"])
+    world.run(FLEET_GUIDANCE_TODAY="2031-03-04")
+    assert installed(world) == "trimmed"
+
+
+@posix_only
+def test_no_schedule_file_installs_base_md(world):
+    world.serve_trimmed(TRIMMED)  # served, but nothing may ask for it
+    world.run(FLEET_GUIDANCE_TODAY="2031-03-01")
+    assert installed(world) == "full"
+    assert world.trimmed_url not in world.urls()
+    assert [row[2:4] for row in world.arm_lines()] == [["full", "schedule-unavailable"]]
+
+
+def bad_schedules():
+    good = json.dumps(schedule(), indent=2)
+    return {
+        "not json": "<html>404: Not Found</html>",
+        "empty": " ",
+        "truncated": good[:len(good) // 2],
+        "a list": "[1, 2]",
+        "missing key": json.dumps({k: v for k, v in schedule().items() if k != "end"}),
+        "duplicate key": good.replace('"seed"', '"start": "2031-03-02", "seed"'),
+        "another payload path": json.dumps(schedule(trimmed_payload="agents-md/base.md")),
+        "a path escape": json.dumps(schedule(trimmed_payload=TRIMMED_PATH + "/../../x")),
+        "another timezone": json.dumps(schedule(timezone="UTC")),
+        "an unknown arm": json.dumps(schedule(laptop_arms=["trimmed", "half", "full", "full"])),
+        "arms that are not a list": json.dumps(schedule(laptop_arms="trimmed")),
+        "an impossible date": json.dumps(schedule(start="2031-02-30")),
+        "a date in another format": json.dumps(schedule(start="03/01/2031")),
+        "an end before the start": json.dumps(schedule(end="2031-02-01")),
+        "a share out of range": json.dumps(schedule(cloud_trimmed_share=1.5)),
+        "a nested object": json.dumps(schedule(extra={"a": 1})),
+    }
+
+
+@posix_only
+@pytest.mark.parametrize("name", list(bad_schedules()))
+def test_a_malformed_schedule_installs_base_md(world, name):
+    world.serve_schedule(bad_schedules()[name])
+    world.serve_trimmed(TRIMMED)
+    proc = world.run(FLEET_GUIDANCE_TODAY="2031-03-01")
+    assert verdict_version(proc.stdout) == sha8(world.fetched)
+    assert installed(world) == "full"
+    assert world.trimmed_url not in world.urls()
+    assert [row[2:4] for row in world.arm_lines()] == [["full", "schedule-unavailable"]]
+
+
+@posix_only
+def test_a_schedule_the_server_refuses_to_finish_installs_base_md(world):
+    experiment_world(world)
+    proc = world.run(FLEET_GUIDANCE_TODAY="2031-03-01", FAKE_SCHEDULE_EXIT="28")
+    assert installed(world) == "full" and proc.returncode == 0
+    assert world.trimmed_url not in world.urls()
+
+
+@posix_only
+@pytest.mark.parametrize("reply", [None, b"", b"# not the guidance\n", HEADER[:-1]])
+def test_a_failed_trimmed_download_installs_base_md(world, reply):
+    world.serve_schedule(None)
+    if reply is not None:
+        world.serve_trimmed(reply)  # served, but empty or failing the header check
+    proc = world.run(FLEET_GUIDANCE_TODAY="2031-03-01")
+    assert proc.stdout.splitlines()[0].startswith("fleet-guidance: installed")
+    assert verdict_version(proc.stdout) == sha8(world.fetched)
+    assert installed(world) == "full"
+    assert world.trimmed_url in world.urls()
+    row = world.arm_lines()[0]
+    assert row[2:4] == ["full", "trimmed-download-failed"]
+    assert row[4] == sha8(world.fetched)
+
+
+@posix_only
+def test_a_trimmed_download_that_exits_nonzero_installs_base_md(world):
+    experiment_world(world)
+    world.run(FLEET_GUIDANCE_TODAY="2031-03-01", FAKE_TRIMMED_EXIT="28")
+    assert installed(world) == "full"
+
+
+@posix_only
+def test_the_experiment_fetches_use_the_same_curl_safety_flags(world):
+    experiment_world(world)
+    world.run(FLEET_GUIDANCE_TODAY="2031-03-01")
+    calls = {argv[-1]: argv for argv in world.curl_calls()}
+    for url in (world.raw_url, world.schedule_url, world.trimmed_url):
+        argv = calls[url]
+        assert argv[0] == "-q" and "-fsS" in argv
+        for flag, value in (("--proto", "=https"), ("--proto-redir", "=https")):
+            assert argv[argv.index(flag) + 1] == value
+        for flag in ("--connect-timeout", "--max-time", "--max-filesize"):
+            assert flag in argv
+        assert "-L" not in argv and "--location" not in argv
+    # The schedule is small and quick; the trimmed file may be as big as base.md.
+    assert int(calls[world.schedule_url][calls[world.schedule_url].index("--max-filesize") + 1]) <= 65536
+    assert calls[world.trimmed_url][calls[world.trimmed_url].index("--max-filesize") + 1] == "1048576"
+
+
+@posix_only
+@pytest.mark.parametrize("arm, expected", [("trimmed", "trimmed"), ("full", "full")])
+def test_the_arm_override_wins_over_the_schedule(world, arm, expected):
+    # The schedule says the opposite for this day.
+    experiment_world(world, laptop_arms=["full" if arm == "trimmed" else "trimmed"] * 4)
+    world.run(FLEET_GUIDANCE_TODAY="2031-03-01", FLEET_GUIDANCE_ARM=arm)
+    assert installed(world) == expected
+    assert world.schedule_url not in world.urls()
+    assert [row[2:4] for row in world.arm_lines()] == [[expected, "override"]]
+
+
+@posix_only
+def test_the_arm_override_wins_outside_the_window_and_without_a_schedule(world):
+    world.serve_trimmed(TRIMMED)
+    world.run(FLEET_GUIDANCE_TODAY="2040-01-01", FLEET_GUIDANCE_ARM="trimmed")
+    assert installed(world) == "trimmed"
+
+
+@posix_only
+def test_an_override_naming_a_missing_trimmed_file_still_installs_base_md(world):
+    world.run(FLEET_GUIDANCE_ARM="trimmed")
+    assert installed(world) == "full"
+    assert [row[2:4] for row in world.arm_lines()] == [["full", "trimmed-download-failed"]]
+
+
+@posix_only
+def test_an_unknown_override_value_is_ignored(world):
+    experiment_world(world)
+    world.run(FLEET_GUIDANCE_TODAY="2031-03-02", FLEET_GUIDANCE_ARM="both")
+    assert installed(world) == "full"
+    assert world.arm_lines()[0][3] == "schedule"
+
+
+@posix_only
+def test_skip_still_skips_on_a_trimmed_day(world):
+    experiment_world(world)
+    pre_existing_block(world)
+    proc = world.run(FLEET_GUIDANCE_SKIP="1", FLEET_GUIDANCE_TODAY="2031-03-01",
+                     FLEET_GUIDANCE_ARM="trimmed")
+    assert proc.stdout.startswith("fleet-guidance: skipped"), proc.stdout
+    assert world.curl_calls() == []
+    assert "BEGIN FLEET GUIDANCE" not in world.claude_md.read_text(encoding="utf-8")
+    assert world.arm_lines() == []
+
+
+@posix_only
+def test_a_caller_supplied_payload_still_means_another_delivery_owns_the_session(world, tmp_path):
+    experiment_world(world)
+    own = tmp_path / "own.md"
+    own.write_bytes(payload("OWN CANARY"))
+    proc = world.run(FLEET_GUIDANCE_PAYLOAD=str(own), FLEET_GUIDANCE_TODAY="2031-03-01")
+    assert proc.stdout == ""
+    assert world.curl_calls() == [] and world.arm_lines() == []
+
+
+@posix_only
+def test_the_arm_log_line_has_every_field(world):
+    experiment_world(world)
+    world.run(FLEET_GUIDANCE_TODAY="2031-03-01")
+    (row,) = world.arm_lines()
+    assert len(row) == 6, row
+    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", row[0]), row
+    assert row[1:] == ["2031-03-01", "trimmed", "schedule", sha8(TRIMMED), world.sha]
+    # Another session appends; it does not replace.
+    world.run(FLEET_GUIDANCE_TODAY="2031-03-02")
+    assert [r[2:5] for r in world.arm_lines()] == [
+        ["trimmed", "schedule", sha8(TRIMMED)], ["full", "schedule", sha8(world.fetched)]]
+
+
+@posix_only
+def test_a_log_that_cannot_be_written_changes_nothing(world):
+    experiment_world(world)
+    (world.tmp / "state").write_text("a file where the directory should be", encoding="utf-8")
+    proc = world.run(FLEET_GUIDANCE_TODAY="2031-03-01")
+    assert proc.stdout.startswith("fleet-guidance: installed"), proc
+    assert installed(world) == "trimmed"
+
+
+@posix_only
+def test_the_log_defaults_to_the_local_state_dir_under_home(world):
+    experiment_world(world)
+    world.run(FLEET_GUIDANCE_TODAY="2031-03-01", XDG_STATE_HOME=None)
+    assert (world.home / ".local" / "state" / "fleet-guidance" / "arm-log.tsv").is_file()
+
+
+@posix_only
+def test_equal_stamps_switch_the_block_between_arms_in_both_directions(world):
+    experiment_world(world)
+    world.run(FLEET_GUIDANCE_TODAY="2031-03-01")   # trimmed
+    assert installed(world) == "trimmed"
+    proc = world.run(FLEET_GUIDANCE_TODAY="2031-03-02")   # full again, same stamp
+    assert proc.stdout.startswith("fleet-guidance: installed"), proc.stdout
+    assert installed(world) == "full"
+    assert world.claude_md.read_text(encoding="utf-8").count("BEGIN FLEET GUIDANCE") == 1
+    proc = world.run(FLEET_GUIDANCE_TODAY="2031-03-03")   # and back
+    assert installed(world) == "trimmed"
+    assert f"fleet-guidance-delivered: {EPOCH}" in world.claude_md.read_text(encoding="utf-8")
+
+
+@posix_only
+def test_an_arm_list_shorter_than_the_window_installs_base_md_past_its_end(world):
+    experiment_world(world, laptop_arms=["trimmed", "trimmed"])
+    world.run(FLEET_GUIDANCE_TODAY="2031-03-02")
+    assert installed(world) == "trimmed"
+    world.run(FLEET_GUIDANCE_TODAY="2031-03-03")  # index 2 is out of range
+    assert installed(world) == "full"
+    assert world.arm_lines()[-1][2:4] == ["full", "schedule-unavailable"]
+
+
+@posix_only
+def test_outside_the_window_the_block_is_what_the_full_override_installs(world, tmp_path):
+    world.run(FLEET_GUIDANCE_TODAY="2040-01-01")
+    outside = world.claude_md.read_bytes()
+    (tmp_path / "other").mkdir()
+    other = World(tmp_path / "other")
+    other.run(FLEET_GUIDANCE_ARM="full")
+    assert outside == other.claude_md.read_bytes()
 
 
 # =================================================================================

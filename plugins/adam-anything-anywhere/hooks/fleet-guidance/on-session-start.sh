@@ -46,8 +46,9 @@
 # FLEET_GUIDANCE_FETCH_TIMEOUT=<1-60> is how many seconds the git fetch may run
 # before the watchdog stops it and the bundled copy is installed (default 15;
 # any other value means 15). Raise it for a slow link, but the plugin's hook
-# entry allows 30 s in all and the download can take 5 s of that, so a value
-# above 25 can outlast the hook and leave no verdict. The tests set it to 1 and
+# entry allows 30 s in all, and the downloads can take up to 10 s of that
+# (base.md 5 s, the experiment's schedule 2 s and trimmed file 3 s), so a value
+# above 20 can outlast the hook and leave no verdict. The tests set it to 1 and
 # stall the fetch to exercise the watchdog.
 # FLEET_GIT_HOOKS=off opts out of the git hook install. Without it, in a hosted
 # session (CLAUDE_CODE_REMOTE=true, git 2.54+), the refreshed fleet-memory.sh
@@ -55,6 +56,32 @@
 # Adam-S-Daniel and jodidaniel repos to /etc/gitconfig (or the global git config
 # when /etc/gitconfig is not writable), so commits and pushes in any clone of
 # those repos run that repo's .githooks/agent-checks.
+#
+# EXPERIMENT SWITCH (temporary, 2026-12; ADR 0023 "Update 2026-12"): while the
+# schedule file experiments/trimmed-guidance/schedule.json exists on
+# _agent-guidance main and today (America/New_York) is inside its window, the
+# schedule's laptop_arms list picks, per day, whether this hook installs
+# base.md ("full") or the trimmed file the schedule names ("trimmed"). Both go
+# through fleet-memory.sh with the same stamp, so the arms replace each other.
+# It ends when the schedule's end date passes or the file is deleted on main,
+# and it FAILS TO THE FULL FILE: a missing or malformed schedule or a failed
+# trimmed download installs base.md as before. The schedule is read in bash with
+# no JSON tool, and anything it does not fully understand counts as malformed.
+# Knobs: FLEET_GUIDANCE_ARM=full|trimmed forces an arm (opt-out and tests);
+# FLEET_GUIDANCE_TODAY=YYYY-MM-DD replaces today's date (tests). Each choice is
+# appended to ${XDG_STATE_HOME:-$HOME/.local/state}/fleet-guidance/arm-log.tsv;
+# a logging failure never changes what is installed (XDG_STATE_HOME counts only
+# when it is an absolute path). The day is read with TZ=America/New_York and used
+# only when `date +%Z` says EST or EDT: a machine without zoneinfo would answer
+# in UTC, so the schedule then counts as unavailable (full).
+# In a claude.ai cloud session (CLAUDE_CODE_REMOTE=true) the per-session arm hook
+# that scripts/cloud-env-setup.sh writes to ~/.claude/fleet-guidance-arm/ is the
+# one experiment writer: when it exists this hook does nothing after the skip and
+# payload checks above, so a resume or fork cannot reinstall the day's arm; when
+# it does not (an old environment snapshot) this hook installs the FULL file only.
+# When a failure falls back to the bundled copy while an arm-log entry shows the
+# installed block is a trimmed one, the bundled copy is installed at the block's
+# own stamp so it replaces the trimmed block instead of being kept out by it.
 #
 # Never reads stdin. Always exits 0: a broken delivery must not break a session.
 set -uo pipefail
@@ -80,10 +107,88 @@ case "${FLEET_GUIDANCE_SKIP:-}" in
     ;;
 esac
 
-# Install the bundled copy, say so, and stop.
+# In a cloud session the arm hook is the single experiment writer (see the header).
+remote_full=0
+if [ "${CLAUDE_CODE_REMOTE:-}" = true ]; then
+  [ -f "$HOME/.claude/fleet-guidance-arm/on-session-start.sh" ] && exit 0
+  remote_full=1
+fi
+
+# Today in America/New_York, only when the zone really is Eastern: without
+# zoneinfo `date` answers in UTC and the day could be wrong. FLEET_GUIDANCE_TODAY
+# (tests) replaces it.
+today=""
+zone="${FLEET_GUIDANCE_TZ:-America/New_York}"  # FLEET_GUIDANCE_TZ is for tests
+case "$(TZ="$zone" date +%Z 2>/dev/null)" in
+  EST|EDT) today="$(TZ="$zone" date +%F 2>/dev/null)" ;;
+esac
+if [[ "${FLEET_GUIDANCE_TODAY:-}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+  today="$FLEET_GUIDANCE_TODAY"
+fi
+
+# The arm log's directory: XDG_STATE_HOME only when it is an absolute path.
+state_dir() {
+  local base="${XDG_STATE_HOME:-}"
+  case "$base" in /*) ;; *) base="$HOME/.local/state" ;; esac
+  printf '%s/fleet-guidance' "$base"
+}
+
+sha8_of() { # file -> first 8 hex of its sha256, or -
+  local d=""
+  if command -v sha256sum >/dev/null 2>&1; then d="$(sha256sum < "$1" 2>/dev/null)"
+  elif command -v shasum >/dev/null 2>&1; then d="$(shasum -a 256 < "$1" 2>/dev/null)"; fi
+  d="${d:0:8}"
+  [[ "$d" =~ ^[0-9a-f]{8}$ ]] && printf '%s' "$d" || printf -- '-'
+}
+
+# One tab-separated line per session: time, today, arm, reason, payload digest,
+# _agent-guidance commit. Any failure here is ignored.
+log_row() { # arm reason payload-file sha
+  { local dir
+    dir="$(state_dir)"
+    mkdir -p -- "$dir" \
+      && printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${today:--}" \
+        "$1" "$2" "$(sha8_of "$3")" "${4:--}" >> "$dir/arm-log.tsv"
+  } >/dev/null 2>&1 || true
+}
+
+# Prints the delivered stamp of the installed block when that block is a trimmed
+# one this hook installed (its version is the digest of a trimmed row in the arm
+# log); fails otherwise. The block is read the way fleet-memory.sh reads it.
+trimmed_installed_stamp() {
+  local dest="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/CLAUDE.md" log meta ver del
+  log="$(state_dir)/arm-log.tsv"
+  [ -f "$log" ] && [ -f "$dest" ] || return 1
+  meta="$(awk '
+    $0 == "<!-- BEGIN FLEET GUIDANCE (managed by _agent-guidance) — DO NOT EDIT -->" { inside=1; next }
+    $0 == "<!-- END FLEET GUIDANCE -->" { inside=0 }
+    inside && /^<!-- fleet-guidance-version: / && !v { v=$0 }
+    inside && /^<!-- fleet-guidance-delivered: / && !d { d=$0 }
+    END { print v; print d }
+  ' "$dest" 2>/dev/null)" || return 1
+  ver="${meta%%$'\n'*}"; del="${meta#*$'\n'}"
+  ver="${ver#<!-- fleet-guidance-version: }"; ver="${ver% -->}"
+  del="${del#<!-- fleet-guidance-delivered: }"; del="${del% -->}"
+  [[ "$ver" =~ ^[0-9a-f]{8}$ && "$del" =~ ^[0-9]{1,10}$ ]] || return 1
+  awk -F'\t' -v v="$ver" '$3 == "trimmed" && $5 == v { f=1 } END { exit !f }' "$log" 2>/dev/null \
+    || return 1
+  printf '%s' "$del"
+}
+
+# Install the bundled copy, say so, and stop. A trimmed block this hook installed
+# would outrank the bundled copy's stamp 0 and be kept, so the bundled copy goes
+# in at that block's own stamp, which replaces it.
 fall_back() {
-  env -u FLEET_GUIDANCE_PAYLOAD -u FLEET_GUIDANCE_PAYLOAD_STAMP FLEET_GUIDANCE_OWNER=1 \
-    "$BASH" "$HERE/fleet-memory.sh"
+  local keep
+  if keep="$(trimmed_installed_stamp)"; then
+    env -u FLEET_GUIDANCE_PAYLOAD FLEET_GUIDANCE_OWNER=1 \
+      FLEET_GUIDANCE_PAYLOAD="$HERE/fleet-guidance.md" FLEET_GUIDANCE_PAYLOAD_STAMP="$keep" \
+      "$BASH" "$HERE/fleet-memory.sh"
+    log_row full fallback "$HERE/fleet-guidance.md" -
+  else
+    env -u FLEET_GUIDANCE_PAYLOAD -u FLEET_GUIDANCE_PAYLOAD_STAMP FLEET_GUIDANCE_OWNER=1 \
+      "$BASH" "$HERE/fleet-memory.sh"
+  fi
   printf "fleet-guidance-source: the adam-anything-anywhere plugin's bundled copy (%s), which can be older than _agent-guidance main\n" "$1"
   exit 0
 }
@@ -248,7 +353,121 @@ if [[ ! "$size" =~ ^[0-9]+$ ]] || [ "$size" -eq 0 ] || [ "$size" -gt 1048576 ] \
   fall_back "the downloaded base.md failed validation"
 fi
 
+# ---- Experiment switch (temporary; see the header). Every failure keeps base.md.
+# The only payload path ever fetched besides base.md; a schedule naming another
+# one is rejected.
+trimmed_path="experiments/trimmed-guidance/base-trimmed.md"
+raw="https://raw.githubusercontent.com/Adam-S-Daniel/_agent-guidance/$sha"
+payload="$tmp/base.md"
+arm=full
+reason=outside-window
+
+# Day number (days since 1970-01-01) of a YYYY-MM-DD date, in $REPLY; fails on
+# anything that is not a real calendar date.
+days_of() {
+  [[ "$1" =~ ^([0-9]{4})-([0-9]{2})-([0-9]{2})$ ]] || return 1
+  local y=$((10#${BASH_REMATCH[1]})) m=$((10#${BASH_REMATCH[2]})) d=$((10#${BASH_REMATCH[3]}))
+  local md era yoe doy
+  [ "$m" -ge 1 ] && [ "$m" -le 12 ] && [ "$d" -ge 1 ] || return 1
+  case "$m" in
+    1|3|5|7|8|10|12) md=31 ;;
+    4|6|9|11) md=30 ;;
+    *) if (( y % 4 == 0 && (y % 100 != 0 || y % 400 == 0) )); then md=29; else md=28; fi ;;
+  esac
+  [ "$d" -le "$md" ] || return 1
+  if [ "$m" -le 2 ]; then y=$((y - 1)); m=$((m + 9)); else m=$((m - 3)); fi
+  era=$((y / 400)); yoe=$((y - era * 400))
+  doy=$(( (153 * m + 2) / 5 + d - 1 ))
+  REPLY=$(( era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719468 ))
+}
+
+# Reads the schedule file (arguments: file, today, the one payload path it may
+# name, and the 0-99 draw for a cloud session) and prints `outside-window` or
+# `schedule <arm>`. It prints nothing and fails on anything it does not fully
+# understand, so the caller keeps base.md. No JSON tool is needed (a laptop may
+# have none): the file is flattened and must be ONE flat object of the plain
+# values the schedule holds, each key exactly once, or it is rejected.
+read_schedule() {
+  local file=$1 today=$2 want=$3 draw=${4:-} c t k start end share arms a
+  local -a list
+  local t0 t1 te idx
+  c="$(tr -d ' \t\r\n' < "$file" 2>/dev/null)" || return 1
+  [[ "$c" =~ ^\{[][A-Za-z0-9_\":.,/-]*\}$ ]] || return 1
+  for k in start end timezone laptop_arms cloud_trimmed_share trimmed_payload; do
+    t="${c//\"$k\":/}"
+    [ $(( ${#c} - ${#t} )) -eq $(( ${#k} + 3 )) ] || return 1
+  done
+  [[ "$c" =~ \"timezone\":\"America/New_York\" ]] || return 1
+  [[ "$c" == *'"trimmed_payload":"'"$want"'"'* ]] || return 1
+  [[ "$c" =~ \"start\":\"([0-9-]+)\" ]] && start="${BASH_REMATCH[1]}" || return 1
+  [[ "$c" =~ \"end\":\"([0-9-]+)\" ]] && end="${BASH_REMATCH[1]}" || return 1
+  [[ "$c" =~ \"cloud_trimmed_share\":(0|1|0\.[0-9]+|1\.0+)[,\}] ]] && share="${BASH_REMATCH[1]}" || return 1
+  [[ "$c" =~ \"laptop_arms\":\[(\"(full|trimmed)\"(,\"(full|trimmed)\")*)\] ]] && arms="${BASH_REMATCH[1]}" || return 1
+  arms="${arms//\"/}"
+  IFS=, read -r -a list <<< "$arms"
+  days_of "$start" && t0=$REPLY || return 1
+  days_of "$end" && t1=$REPLY || return 1
+  days_of "$today" && te=$REPLY || return 1
+  [ "$t0" -le "$t1" ] || return 1
+  if [ "$te" -lt "$t0" ] || [ "$te" -gt "$t1" ]; then
+    echo outside-window
+    return 0
+  fi
+  if [ -n "$draw" ]; then
+    # Cloud: trimmed when the draw (0-99) is below the share, in percent.
+    [[ "$draw" =~ ^[0-9]{1,2}$ ]] || return 1
+    a=${share#*.}; [ "$a" = "$share" ] && a=0
+    a="${a}00"; a=$((10#${a:0:2}))
+    [ "$share" = 1 ] || [[ "$share" =~ ^1\.0+$ ]] && a=100
+    if [ "$((10#$draw))" -lt "$a" ]; then echo "schedule trimmed"; else echo "schedule full"; fi
+    return 0
+  fi
+  idx=$((te - t0))
+  [ "$idx" -lt "${#list[@]}" ] || return 1
+  echo "schedule ${list[$idx]}"
+}
+
+if [ "$remote_full" = 1 ]; then
+  # A cloud session on an old snapshot (no arm hook): the full file only.
+  reason=cloud-full
+else
+case "${FLEET_GUIDANCE_ARM:-}" in
+  full) reason=override ;;
+  trimmed) arm=trimmed; reason=override ;;
+  *)
+    reason=schedule-unavailable
+    if [ -n "$today" ] \
+        && curl -q -fsS --proto '=https' --proto-redir '=https' --connect-timeout 2 --max-time 2 \
+        --max-filesize 65536 -o "$tmp/schedule.json" \
+        "$raw/experiments/trimmed-guidance/schedule.json" >/dev/null 2>&1; then
+      verdict="$(read_schedule "$tmp/schedule.json" "$today" "$trimmed_path")" || verdict=""
+      case "$verdict" in
+        "outside-window") reason=outside-window ;;
+        "schedule full") reason=schedule ;;
+        "schedule trimmed") arm=trimmed; reason=schedule ;;
+      esac
+    fi
+    ;;
+esac
+fi
+
+if [ "$arm" = trimmed ]; then
+  # The same limits and the same header check as base.md; any failure is full.
+  if curl -q -fsS --proto '=https' --proto-redir '=https' --connect-timeout 3 --max-time 3 \
+        --max-filesize 1048576 -o "$tmp/trimmed.md" "$raw/$trimmed_path" >/dev/null 2>&1 \
+      && size="$(wc -c < "$tmp/trimmed.md" 2>/dev/null | tr -d ' ')" \
+      && [[ "$size" =~ ^[0-9]+$ ]] && [ "$size" -gt 0 ] && [ "$size" -le 1048576 ] \
+      && [ "$(head -c "$n" "$tmp/trimmed.md"; printf x)" = "${header}x" ]; then
+    payload="$tmp/trimmed.md"
+  else
+    arm=full
+    reason=trimmed-download-failed
+  fi
+fi
+
+log_row "$arm" "$reason" "$payload" "$sha"
+
 env -u FLEET_GUIDANCE_PAYLOAD_STAMP FLEET_GUIDANCE_OWNER=1 \
-  FLEET_GUIDANCE_PAYLOAD="$tmp/base.md" \
+  FLEET_GUIDANCE_PAYLOAD="$payload" \
   FLEET_GUIDANCE_PAYLOAD_STAMP="$epoch" "$BASH" "$HERE/fleet-memory.sh"
 exit 0

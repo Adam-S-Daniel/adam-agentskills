@@ -13955,6 +13955,177 @@ def test_owner_block_installs_with_the_stamp_and_the_session_home(tmp_path):
     assert (tmp_path / "hook" / f"fleet-memory-{pin}.sh").is_file()
 
 
+# ---- the experiment switch in the owner block (ADR 0023, "Update 2026-12") ----
+
+_EXP_HEADER = "# AGENTS.md\n\n> **Managed by [`_agent-guidance`].**\n"
+_EXP_SCHEDULE = {
+    "start": "2031-03-01", "end": "2031-03-04", "timezone": "America/New_York",
+    "seed": 12345, "laptop_arms": ["trimmed", "full", "trimmed", "full"],
+    "cloud_trimmed_share": 0.5,
+    "trimmed_payload": "experiments/trimmed-guidance/base-trimmed.md",
+}
+
+
+def _run_owner_block_with_arms(tmp_path, schedule=None, trimmed="Trimmed rule.\n", **env_extra):
+    """Run the owner block offline. curl serves the pinned installer, a synthetic
+    base.md, and (when given) the schedule and the trimmed file; any other URL is
+    a 404. Returns (stdout, the user memory text, the URLs asked for)."""
+    stubs = tmp_path / "stubs"
+    stubs.mkdir(exist_ok=True)
+    served = tmp_path / "served"
+    served.mkdir(exist_ok=True)
+    (served / "base.md").write_text(_EXP_HEADER + "\nFull rule.\n", encoding="utf-8")
+    if schedule is not None:
+        text = schedule if isinstance(schedule, str) else json.dumps(schedule, indent=2)
+        (served / "schedule.json").write_text(text, encoding="utf-8")
+    if trimmed is not None:
+        (served / "trimmed.md").write_text(
+            trimmed if trimmed.startswith("#") or not trimmed else _EXP_HEADER + "\n" + trimmed,
+            encoding="utf-8")
+    urls = tmp_path / "urls.log"
+    curl = stubs / "curl"
+    curl.write_text(
+        '#!/bin/bash\nwhile [ $# -gt 0 ]; do case "$1" in -o) out=$2;; http*) url=$1;; esac; shift; done\n'
+        f'echo "$url" >> "{urls}"\n'
+        f'case "$url" in */fleet-memory.sh) cp "{BUNDLED_FLEET_MEMORY}" "$out";;\n'
+        f'*/experiments/trimmed-guidance/schedule.json) cp "{served}/schedule.json" "$out" || exit 22;;\n'
+        f'*/experiments/trimmed-guidance/base-trimmed.md) cp "{served}/trimmed.md" "$out" || exit 22;;\n'
+        f'*/base.md) cp "{served}/base.md" "$out";; *) exit 22;; esac\n',
+        encoding="utf-8")
+    git = stubs / "git"
+    git.write_text(
+        '#!/bin/bash\ncase " $* " in *" log "*) echo "' + "ab" * 20 + ' 1794606898";; esac\nexit 0\n',
+        encoding="utf-8")
+    for tool in (curl, git):
+        tool.chmod(0o755)
+    home = tmp_path / "home"
+    script = tmp_path / "block.sh"
+    script.write_text(f"user_claude={home}/.claude\n{_owner_block(tmp_path / 'hook')}",
+                      encoding="utf-8")
+    env = {k: v for k, v in os.environ.items() if not k.startswith("FLEET_GUIDANCE")}
+    env.update(PATH=f"{stubs}{os.pathsep}{os.environ['PATH']}", FLEET_GUIDANCE_RECEIPT="0",
+               **env_extra)
+    proc = subprocess.run([BASH, str(script)], capture_output=True, text=True,
+                          env=env, timeout=60)
+    assert proc.returncode == 0, proc.stderr
+    memory_file = home / ".claude" / "CLAUDE.md"
+    memory = memory_file.read_text(encoding="utf-8") if memory_file.exists() else ""
+    asked = urls.read_text(encoding="utf-8").split() if urls.exists() else []
+    return proc.stdout, memory, asked
+
+
+def _arm_of(stdout):
+    found = re.findall(r"^fleet-guidance-source: _agent-guidance@[0-9a-f]{40} arm=(full|trimmed)$",
+                       stdout, re.M)
+    assert len(found) == 1, stdout
+    return found[0]
+
+
+def _which_rule(memory):
+    assert not ("Full rule." in memory and "Trimmed rule." in memory), memory
+    return "trimmed" if "Trimmed rule." in memory else "full" if "Full rule." in memory else "none"
+
+
+@pytest.mark.skipif(os.name == "nt", reason="cloud-only Linux setup script")
+@pytest.mark.parametrize("draw, arm", [("0", "trimmed"), ("49", "trimmed"),
+                                       ("50", "full"), ("99", "full")])
+def test_owner_block_draws_the_arm_against_the_schedules_share(tmp_path, draw, arm):
+    stdout, memory, _ = _run_owner_block_with_arms(
+        tmp_path, _EXP_SCHEDULE, FLEET_GUIDANCE_TODAY="2031-03-02", FLEET_GUIDANCE_RANDOM=draw)
+    assert _arm_of(stdout) == arm
+    assert _which_rule(memory) == arm
+    assert "fleet-guidance-delivered: 1794606898" in memory
+
+
+@pytest.mark.skipif(os.name == "nt", reason="cloud-only Linux setup script")
+@pytest.mark.parametrize("today", ["2031-02-28", "2031-03-05"])
+def test_owner_block_installs_base_md_outside_the_window(tmp_path, today):
+    stdout, memory, asked = _run_owner_block_with_arms(
+        tmp_path, _EXP_SCHEDULE, FLEET_GUIDANCE_TODAY=today, FLEET_GUIDANCE_RANDOM="0")
+    assert _arm_of(stdout) == "full" and _which_rule(memory) == "full"
+    assert not any(u.endswith("base-trimmed.md") for u in asked)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="cloud-only Linux setup script")
+@pytest.mark.parametrize("schedule", [
+    None, "<html>404</html>", json.dumps(_EXP_SCHEDULE)[:40], "[]",
+    json.dumps({**_EXP_SCHEDULE, "trimmed_payload": "agents-md/base.md"}),
+    json.dumps({**_EXP_SCHEDULE, "timezone": "UTC"}),
+    json.dumps({**_EXP_SCHEDULE, "start": "2031-02-30"}),
+    json.dumps({**_EXP_SCHEDULE, "cloud_trimmed_share": 7}),
+    json.dumps({**_EXP_SCHEDULE, "laptop_arms": ["both"]}),
+], ids=["missing", "html", "truncated", "list", "other-path", "timezone", "bad-date",
+        "share", "arms"])
+def test_owner_block_installs_base_md_when_the_schedule_is_unusable(tmp_path, schedule):
+    stdout, memory, asked = _run_owner_block_with_arms(
+        tmp_path, schedule, FLEET_GUIDANCE_TODAY="2031-03-01", FLEET_GUIDANCE_RANDOM="0")
+    assert _arm_of(stdout) == "full" and _which_rule(memory) == "full"
+    assert not any(u.endswith("base-trimmed.md") for u in asked)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="cloud-only Linux setup script")
+@pytest.mark.parametrize("trimmed", [None, "", "# not the guidance\n"])
+def test_owner_block_installs_base_md_when_the_trimmed_download_fails(tmp_path, trimmed):
+    stdout, memory, asked = _run_owner_block_with_arms(
+        tmp_path, _EXP_SCHEDULE, trimmed=trimmed,
+        FLEET_GUIDANCE_TODAY="2031-03-01", FLEET_GUIDANCE_RANDOM="0")
+    assert any(u.endswith("base-trimmed.md") for u in asked)
+    assert _arm_of(stdout) == "full" and _which_rule(memory) == "full"
+    assert "fleet-guidance: installed" in stdout
+
+
+@pytest.mark.skipif(os.name == "nt", reason="cloud-only Linux setup script")
+@pytest.mark.parametrize("arm", ["full", "trimmed"])
+def test_owner_block_arm_override_wins(tmp_path, arm):
+    stdout, memory, asked = _run_owner_block_with_arms(
+        tmp_path, _EXP_SCHEDULE, FLEET_GUIDANCE_ARM=arm, FLEET_GUIDANCE_TODAY="2040-01-01",
+        FLEET_GUIDANCE_RANDOM="99" if arm == "trimmed" else "0")
+    assert _arm_of(stdout) == arm and _which_rule(memory) == arm
+    assert not any(u.endswith("schedule.json") for u in asked)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="cloud-only Linux setup script")
+def test_owner_block_without_a_draw_override_still_picks_one_working_arm(tmp_path):
+    stdout, memory, _ = _run_owner_block_with_arms(
+        tmp_path, _EXP_SCHEDULE, FLEET_GUIDANCE_TODAY="2031-03-01")
+    assert _which_rule(memory) == _arm_of(stdout)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="cloud-only Linux setup script")
+def test_owner_block_equal_stamps_switch_arms_in_both_directions(tmp_path):
+    results = []
+    for draw in ("0", "99", "0"):
+        _, memory, _ = _run_owner_block_with_arms(
+            tmp_path, _EXP_SCHEDULE, FLEET_GUIDANCE_TODAY="2031-03-01",
+            FLEET_GUIDANCE_RANDOM=draw)
+        assert memory.count("BEGIN FLEET GUIDANCE") == 1
+        results.append(_which_rule(memory))
+    assert results == ["trimmed", "full", "trimmed"]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="cloud-only Linux setup script")
+def test_owner_block_skip_still_skips(tmp_path):
+    stdout, memory, _ = _run_owner_block_with_arms(
+        tmp_path, _EXP_SCHEDULE, FLEET_GUIDANCE_SKIP="1", FLEET_GUIDANCE_TODAY="2031-03-01",
+        FLEET_GUIDANCE_RANDOM="0")
+    assert "fleet-guidance: skipped" in stdout
+    assert "Full rule." not in memory and "Trimmed rule." not in memory
+
+
+@pytest.mark.skipif(os.name == "nt", reason="cloud-only Linux setup script")
+def test_setup_record_still_reads_the_commit_from_a_line_that_names_the_arm():
+    # The record's `fleet_guidance_commit` comes from this line by a sed that
+    # must accept the ` arm=` suffix (and the old line without it).
+    expression = re.search(r"guidance_commit=\$\(sed -n '([^']+)'", _cloud_env_setup_text()).group(1)
+    sha = "cd" * 20
+    for line in (f"fleet-guidance-source: _agent-guidance@{sha} arm=trimmed",
+                 f"fleet-guidance-source: _agent-guidance@{sha} arm=full",
+                 f"fleet-guidance-source: _agent-guidance@{sha}"):
+        out = subprocess.run(["sed", "-n", expression], input=line + "\n", capture_output=True,
+                             text=True, check=True).stdout.strip()
+        assert out == sha, line
+
+
 def _documented_launcher() -> str:
     """The short launcher docs/multi-repo-delivery.md tells the owner to paste."""
     document = (REPO_ROOT / "docs" / "multi-repo-delivery.md").read_text(

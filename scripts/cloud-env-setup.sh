@@ -193,11 +193,117 @@ fleet_guidance_install() (
   header=$'# AGENTS.md\n\n> **Managed by [`_agent-guidance`].**'
   n="$(LC_ALL=C; printf '%s' "${#header}")"
   [ "$(head -c "$n" "$tmp/base.md"; printf x)" = "${header}x" ] || fail "base.md failed validation"
+  # EXPERIMENT SWITCH (temporary, 2026-12; ADR 0023 "Update 2026-12"): inside the
+  # window of experiments/trimmed-guidance/schedule.json (on _agent-guidance at
+  # this commit), a session gets the trimmed file instead of base.md with the
+  # schedule's cloud_trimmed_share probability. It ends when the schedule's end
+  # date passes or the file is deleted on main, and it FAILS TO THE FULL FILE:
+  # a missing or malformed schedule, or a failed trimmed download
+  # all leave base.md installed. Both arms share the stamp, so they replace each
+  # other. Nothing at setup time tells a scheduled routine session from an
+  # interactive one (the setup script cannot read the session's variables), so
+  # every setup draws its own arm. FLEET_GUIDANCE_ARM=full|trimmed forces an arm,
+  # FLEET_GUIDANCE_TODAY=YYYY-MM-DD and FLEET_GUIDANCE_RANDOM=0-99 are for tests.
+  trimmed_path=experiments/trimmed-guidance/base-trimmed.md
+  payload="$tmp/base.md"
+  arm=full
+  # Day number (days since 1970-01-01) of a YYYY-MM-DD date, in $REPLY; fails on
+  # anything that is not a real calendar date.
+  days_of() {
+    [[ "$1" =~ ^([0-9]{4})-([0-9]{2})-([0-9]{2})$ ]] || return 1
+    local y=$((10#${BASH_REMATCH[1]})) m=$((10#${BASH_REMATCH[2]})) d=$((10#${BASH_REMATCH[3]}))
+    local md era yoe doy
+    [ "$m" -ge 1 ] && [ "$m" -le 12 ] && [ "$d" -ge 1 ] || return 1
+    case "$m" in
+      1|3|5|7|8|10|12) md=31 ;;
+      4|6|9|11) md=30 ;;
+      *) if (( y % 4 == 0 && (y % 100 != 0 || y % 400 == 0) )); then md=29; else md=28; fi ;;
+    esac
+    [ "$d" -le "$md" ] || return 1
+    if [ "$m" -le 2 ]; then y=$((y - 1)); m=$((m + 9)); else m=$((m - 3)); fi
+    era=$((y / 400)); yoe=$((y - era * 400))
+    doy=$(( (153 * m + 2) / 5 + d - 1 ))
+    REPLY=$(( era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719468 ))
+  }
+
+  # Reads the schedule file (arguments: file, today, the one payload path it may
+  # name, and the 0-99 draw for a cloud session) and prints `outside-window` or
+  # `schedule <arm>`. It prints nothing and fails on anything it does not fully
+  # understand, so the caller keeps base.md. No JSON tool is needed (a laptop may
+  # have none): the file is flattened and must be ONE flat object of the plain
+  # values the schedule holds, each key exactly once, or it is rejected.
+  read_schedule() {
+    local file=$1 today=$2 want=$3 draw=${4:-} c t k start end share arms a
+    local -a list
+    local t0 t1 te idx
+    c="$(tr -d ' \t\r\n' < "$file" 2>/dev/null)" || return 1
+    [[ "$c" =~ ^\{[][A-Za-z0-9_\":.,/-]*\}$ ]] || return 1
+    for k in start end timezone laptop_arms cloud_trimmed_share trimmed_payload; do
+      t="${c//\"$k\":/}"
+      [ $(( ${#c} - ${#t} )) -eq $(( ${#k} + 3 )) ] || return 1
+    done
+    [[ "$c" =~ \"timezone\":\"America/New_York\" ]] || return 1
+    [[ "$c" =~ \"trimmed_payload\":\"$want\" ]] || return 1
+    [[ "$c" =~ \"start\":\"([0-9-]+)\" ]] && start="${BASH_REMATCH[1]}" || return 1
+    [[ "$c" =~ \"end\":\"([0-9-]+)\" ]] && end="${BASH_REMATCH[1]}" || return 1
+    [[ "$c" =~ \"cloud_trimmed_share\":(0|1|0\.[0-9]+|1\.0+)[,\}] ]] && share="${BASH_REMATCH[1]}" || return 1
+    [[ "$c" =~ \"laptop_arms\":\[(\"(full|trimmed)\"(,\"(full|trimmed)\")*)\] ]] && arms="${BASH_REMATCH[1]}" || return 1
+    arms="${arms//\"/}"
+    IFS=, read -r -a list <<< "$arms"
+    days_of "$start" && t0=$REPLY || return 1
+    days_of "$end" && t1=$REPLY || return 1
+    days_of "$today" && te=$REPLY || return 1
+    [ "$t0" -le "$t1" ] || return 1
+    if [ "$te" -lt "$t0" ] || [ "$te" -gt "$t1" ]; then
+      echo outside-window
+      return 0
+    fi
+    if [ -n "$draw" ]; then
+      # Cloud: trimmed when the draw (0-99) is below the share, in percent.
+      [[ "$draw" =~ ^[0-9]{1,2}$ ]] || return 1
+      a=${share#*.}; [ "$a" = "$share" ] && a=0
+      a="${a}00"; a=$((10#${a:0:2}))
+      [ "$share" = 1 ] || [[ "$share" =~ ^1\.0+$ ]] && a=100
+      if [ "$((10#$draw))" -lt "$a" ]; then echo "schedule trimmed"; else echo "schedule full"; fi
+      return 0
+    fi
+    idx=$((te - t0))
+    [ "$idx" -lt "${#list[@]}" ] || return 1
+    echo "schedule ${list[$idx]}"
+  }
+  case "${FLEET_GUIDANCE_ARM:-}" in
+    trimmed) arm=trimmed ;;
+    full) ;;
+    *)
+      today=$(TZ=America/New_York date +%F 2>/dev/null)
+      [[ "${FLEET_GUIDANCE_TODAY:-}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] && today=$FLEET_GUIDANCE_TODAY
+      draw=${FLEET_GUIDANCE_RANDOM:-}
+      if ! [[ "$draw" =~ ^[0-9]{1,2}$ ]]; then
+        draw=$(od -An -N4 -tu4 /dev/urandom 2>/dev/null | tr -d ' \n')
+        if [[ "$draw" =~ ^[0-9]{1,10}$ ]]; then draw=$((10#$draw % 100)); else draw=; fi
+      fi
+      if curl -q -fsS --proto '=https' --connect-timeout 5 --max-time 10 \
+          --max-filesize 65536 -o "$tmp/schedule.json" \
+          "$raw/$head_sha/experiments/trimmed-guidance/schedule.json" >/dev/null 2>&1; then
+        verdict=$(read_schedule "$tmp/schedule.json" "$today" "$trimmed_path" "$draw") || verdict=
+        [ "$verdict" = "schedule trimmed" ] && arm=trimmed
+      fi
+      ;;
+  esac
+  if [ "$arm" = trimmed ]; then
+    if curl -q -fsS --proto '=https' --connect-timeout 5 --max-time 20 \
+          --max-filesize 1048576 -o "$tmp/trimmed.md" "$raw/$head_sha/$trimmed_path" >/dev/null 2>&1 \
+        && [ "$(head -c "$n" "$tmp/trimmed.md"; printf x)" = "${header}x" ]; then
+      payload="$tmp/trimmed.md"
+    else
+      arm=full
+    fi
+  fi
   # HOME is the home the session runs as, the parent of the .claude dir above.
   env HOME="${user_claude%/.claude}" FLEET_GUIDANCE_OWNER=1 \
-    FLEET_GUIDANCE_PAYLOAD="$tmp/base.md" FLEET_GUIDANCE_PAYLOAD_STAMP="$stamp" \
+    FLEET_GUIDANCE_PAYLOAD="$payload" FLEET_GUIDANCE_PAYLOAD_STAMP="$stamp" \
     bash "$hook" || fail "installer exited nonzero"
-  echo "fleet-guidance-source: _agent-guidance@$head_sha"
+  echo "fleet-guidance-source: _agent-guidance@$head_sha arm=$arm"
 )
 fleet_out=$(fleet_guidance_install) || fleet_out+=$'\n'"fleet-guidance: setup skipped (unexpected failure)"
 printf '%s\n' "${fleet_out#$'\n'}"
@@ -223,7 +329,7 @@ setup_record() (
   status=$(sed -n -e 's/^fleet-guidance: setup skipped.*/failed/p' \
     -e 's/^fleet-guidance: DEGRADED.*/degraded/p' \
     -e 's/^fleet-guidance: \(installed\|current\|skipped\)[ (].*/\1/p' <<<"$fleet_out" | head -n 1)
-  guidance_commit=$(sed -n 's/^fleet-guidance-source: _agent-guidance@\([0-9a-f]\{40\}\)$/\1/p' <<<"$fleet_out" | head -n 1)
+  guidance_commit=$(sed -n 's/^fleet-guidance-source: _agent-guidance@\([0-9a-f]\{40\}\)\( arm=[a-z]*\)*$/\1/p' <<<"$fleet_out" | head -n 1)
   id=$(hex "$(rand)" 32) || { echo "cloud-env-setup: no random id; record skipped"; exit 0; }
   ts=$(date -u +%Y-%m-%dT%H:%M:%SZ)
   launcher_sha=$(hex "${CLOUD_SETUP_LAUNCHER_SHA256:-}" 64)

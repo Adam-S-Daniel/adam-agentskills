@@ -256,6 +256,28 @@ three files above are runtime changes, so the pull request waits on the
 - Hosts that block `raw.githubusercontent.com`, or git smart-HTTP to
   `github.com`, get the bundled copy every time.
 
+## Update 2026-12-07: a temporary trimmed-guidance experiment switch
+
+For a three-week test, `on-session-start.sh` (laptop) and `scripts/cloud-env-setup.sh`
+(cloud) choose between `base.md` and a trimmed file. Both fetch
+`experiments/trimmed-guidance/schedule.json` from `_agent-guidance` at the same
+commit as `base.md` and read it in bash, with no JSON tool. A laptop follows the
+schedule's `laptop_arms` for today's date in America/New_York; a cloud setup draws
+the schedule's `cloud_trimmed_share` (nothing at setup time tells a scheduled
+routine session from an interactive one, so every setup draws). The trimmed file
+is installed with the same stamp as `base.md`, so a later session with the other
+arm replaces the block in either direction. `FLEET_GUIDANCE_ARM=full|trimmed`
+forces an arm. The laptop appends each choice to
+`${XDG_STATE_HOME:-$HOME/.local/state}/fleet-guidance/arm-log.tsv`; the cloud
+line `fleet-guidance-source:` gains ` arm=<arm>`.
+
+This is an experiment switch, not a new delivery design. **End it** by letting
+the schedule's end date pass or by deleting the schedule file on `_agent-guidance`
+main; then remove the switch from both scripts in a later pull request. **It fails
+to the full file**: a missing, malformed or out-of-range schedule, a schedule
+naming any other payload path, or a trimmed download that fails or lacks the
+header installs `base.md` exactly as before.
+
 ## Alternatives considered
 
 - **Bundle `base.md` and sync it by opening a pull request for each change.**

@@ -65,17 +65,15 @@ finding, not a pass.
 
 **Match the hook's test exactly — no wider, and no narrower.**
 `skills-bootstrap.sh` installs on any of those three readings, so a diagnostic
-that recognises fewer of them disagrees with the hook silently: it answers
+that recognizes fewer of them disagrees with the hook silently: it answers
 `unsure`, which is the quiet reading, on a surface the hook has just installed
 onto.
 
-**The second arm is a PREFIX, not the exact string `remote`.** Claude Code's
-entrypoint allowlist has 26 legal values and seven of them begin with `remote`
-(`remote`, `remote_baku`, `remote_cowork`, `remote_trigger`,
-`remote_cowork_trigger`, `remote_desktop`, `remote_mobile`), so an exact match
-recognised one and was dead on six live remote surfaces. It reads the hook's own
-test; the hook's surface-guard comment carries the measurement, the argument
-about `remote_cowork`, and the residual an open prefix leaves.
+**The second arm is a PREFIX, not the exact string `remote`.** Several of
+Claude Code's entrypoint values begin with `remote` (`remote`, `remote_mobile`,
+`remote_cowork` and others), so an exact match is dead on the rest. It reads the
+hook's own test; the hook's surface-guard comment carries the measured list, the
+argument about `remote_cowork`, and the residual an open prefix leaves.
 
 **Prefix, never substring.** `ssh-remote` is in the same allowlist and names a
 DURABLE workstation reached over SSH. `startswith` does not match it; a
@@ -123,7 +121,7 @@ A name's shape narrows it to a channel:
 
 | Listed as | Channel | Confirm with |
 |---|---|---|
-| `adam:foo` (namespaced) | plugin / marketplace bundle | `claude plugin list --json` |
+| `<plugin>:<skill>` (namespaced, e.g. `adam-coding-anywhere:skills-doctor`) | plugin / marketplace bundle | `claude plugin list --json` |
 | `foo` (bare) | personal `~/.claude/skills/foo/` — hook-installed or hand-placed | the install record, below |
 | `foo` (bare) | account store | `foo` has a record in `synced/<bucket>/manifest.json` |
 
@@ -169,7 +167,7 @@ directory` and exits 2, which is also argparse's code for a bad flag.
 is still the bytes that were installed, and without it `sys.path[0]` is **the
 script's own directory** — which for a delivered skill is content a fetched
 registry supplied. A `hashlib.py` dropped in beside it would be what answers.
-(The hook carries `-I` for the neighbouring reason: it runs `python3 -I -`, so
+(The hook carries `-I` for the neighboring reason: it runs `python3 -I -`, so
 `sys.path[0]` would be the *project* directory instead.)
 
 Exit 1 means *there are findings*, not that the tool failed; 0 means none.
@@ -182,7 +180,7 @@ the `skills.lock` of every child GIT REPOSITORY one level below and reports per
 lock — a plain subdirectory carrying a lock is not one, because the hook does
 not read it either (ADR 0007). That second case is
 the multi-repo session, where a bare default that resolved to nothing would
-report the absence of a lock as the absence of a problem. Naming a lock explicitly is still honoured exactly, and never widened
+report the absence of a lock as the absence of a problem. Naming a lock explicitly is still honored exactly, and never widened
 into a scan. Several locks judging one store names **no winner** among them;
 every finding says which lock declared it, and identical findings from several
 locks are folded into one that names them all.
@@ -190,7 +188,7 @@ locks are folded into one that names them all.
 **There is no winner to name because the hook installs the UNION**
 (`docs/decisions/0007`), and that changes which questions are per-lock. Rows from
 different locks that agree on a name AND a digest collapse to one install — the
-ordinary fleet shape, where fourteen repos declare the same `adam` bundle. Rows
+ordinary fleet shape, where fourteen repos declare the same bundle. Rows
 that disagree about the digest install **neither**, unless the hook proves one is
 the newer pin of the same registry (`docs/decisions/0022`). The doctor cannot
 redo that proof offline, so it reads the hook's install record: a name recorded
@@ -382,10 +380,10 @@ It reports three things and repairs none of them:
    who finds them without knowing why.
 
 Precedence between managed, user and local settings is deliberately **not**
-modelled: only `false` is honoured and it is honoured from any of them, so
+modeled: only `false` is honored and it is honored from any of them, so
 "does some file in the chain say false" is the whole question.
 
-`syncClaudeAiPlugins` is reported but no decision has been made about it.
+`syncClaudeAiPlugins` is reported as set, not judged.
 
 ### Missing payloads
 
@@ -394,7 +392,7 @@ that fails at the moment of use, having looked healthy until then. The check is
 that every `scripts/`, `references/`, `assets/` or `templates/` path named in a
 skill's **runnable blocks** exists inside that skill's own directory.
 
-Run the mechanised version; do not eyeball it:
+Run the mechanized version; do not eyeball it:
 
 ```bash
 python3 <registry>/scripts/check_skills.py
@@ -515,7 +513,7 @@ exact inversion. No remediation is performed — recommend, do not do.
   mismatch against the **lock** means the copy predates the current lock — two
   different facts from the same number. One mismatch against the record is
   neither: when every file an UPLOAD would carry still matches, the difference
-  is a build artefact (`__pycache__`, `.pytest_cache`) and the doctor reports
+  is a build artifact (`__pycache__`, `.pytest_cache`) and the doctor reports
   `artefacts-and-locked`, naming the extra files it actually found.
 - **A directory the hook will not overwrite is not a directory the hook is
   about to delete.** `may_replace` in `.claude/hooks/skills-bootstrap.sh`
@@ -524,7 +522,7 @@ exact inversion. No remediation is performed — recommend, do not do.
   still digest to what was recorded — and REFUSES everything else. That third
   clause reads the record under LOOSER rules than the prune does: `name` and
   `digest` only, no `registry` and no `bundle`, so a row the prune throws away
-  can still authorise an overwrite, and a name recorded twice is decided by the
+  can still authorize an overwrite, and a name recorded twice is decided by the
   row nearer the top of the file. A refusal
   copies nothing and removes nothing: the skill is dropped from that run, the
   bytes stay, and the name is listed after `DEGRADED … shadowed`. So the risk a
@@ -534,7 +532,7 @@ exact inversion. No remediation is performed — recommend, do not do.
   `unattributable-over-locked` and `recorded-twice-and-locked`; that list is
   `REFUSAL_KINDS` in `scripts/check_provenance.py` and a test holds this
   sentence to it, because an enumeration nothing checks is how this one came to
-  be missing two. A build artefact
+  be missing two. A build artifact
   left by running a skill's own suite in place stalls that skill's updates
   until it is deleted, which is why it is a finding rather than a note.
 - **The middle clause is why some of those are only a note.** "What is there
@@ -569,6 +567,6 @@ exact inversion. No remediation is performed — recommend, do not do.
   it is for the hook. Only a stat that fails for a reason which is not about the
   path leaves it unknown, and the doctor says so
   (`collision-guard-unmeasured`) rather than assuming the benign reading.
-  `bytes-are-the-locked-ones` is now raised only where every local rung is
+  `bytes-are-the-locked-ones` is raised only where every local rung is
   clear, which is the only state in which "delivery is unaffected" is a
   measurement rather than a hope.

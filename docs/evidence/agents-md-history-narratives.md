@@ -36,6 +36,12 @@ example is `test_foo.py`.
   `sys.path`, `import yaml` gives 6.0.3 (`requirements-dev.txt`'s pin), and the
   full suite was green (1943 passed, 11 skipped; counts change every PR).
 
+- Reasoning moved from AGENTS.md: a hook that installed only the three
+  genuinely missing modules would exit 0 and look correct while leaving the
+  session testing against Debian's unpinned PyYAML 6.0.1, so the acceptance
+  test checks the imported version, not the install's exit code. A venv is the
+  other measured-good answer; `--break-system-packages` was not tried.
+
 ## Dangling test citation during a long run
 
 Measured 2026-08-25: a "pre-existing" red in

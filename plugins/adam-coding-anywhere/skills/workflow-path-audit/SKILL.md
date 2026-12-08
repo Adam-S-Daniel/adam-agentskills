@@ -227,5 +227,5 @@ audit that also refactors CI is no longer reviewable as an audit.
 When this audit runs successfully, three things are in sync:
 
 1. Each workflow's `on:` block has the right filter (or a documented reason it's always-run).
-2. AGENTS.md (or equivalent) has an up-to-date salient-paths reference.
+2. Any workflow doc the repo already has (AGENTS.md or equivalent) matches the filters; if it has none, the summary says so and no doc is created (Step 5).
 3. The branch-protection ruleset's `required_status_checks` list only contains checks that always fire, OR that use the always-run + early-skip pattern.

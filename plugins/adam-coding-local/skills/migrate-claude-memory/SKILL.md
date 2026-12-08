@@ -88,10 +88,12 @@ their supported decoded path.
 
 Look at the `ORPHANED` entries from the inventory. For each one you're
 confident about (i.e. you recognize the reported path and independently know
-that workspace is really gone), delete the memory directory yourself:
+that workspace is really gone), delete its `memory/` directory yourself and
+nothing else. The parent `~/.claude/projects/<munged-name>` also holds the
+session transcripts, so never remove the parent:
 
 ```
-rm -rf ~/.claude/projects/<munged-name>
+rm -rf ~/.claude/projects/<munged-name>/memory
 ```
 
 This skill never runs `rm` for you — cleanup is a manual, human-reviewed step.

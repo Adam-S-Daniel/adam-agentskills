@@ -62,6 +62,13 @@ no backfill is planned; the file adds the fields git does not capture.
 
 ---
 
+## 2026-12-08 — adam-coding-local/claude-experiments — create
+
+- Motivation: 123 replay runs made with `claude -p --no-session-persistence` left no transcript, so the usage dashboard filed about 5 points of one week under "Chats or other apps, inferred"; the owner wants every experiment counted and budgeted.
+- Change: new skill with a stdlib tool (`experiment_tool.py`) that checks the weekly meter before a batch and registers the experiment's folder in the collector's `config.json`; `adam-coding-local` 2.2.11 -> 2.3.0.
+- Eval: exempt (`adam-coding-local` skill, no eval exists yet); the tool's 16 tests pass.
+- Outcome: pending review.
+
 ## 2026-12-01 — adam-coding-local/launch-top-level-claude-session — edit
 
 - Motivation: skills-evals improvement run `20261201T004136Z-10bc5d`: train checks failed, and `scripts/propose_skill_edit.py`'s acceptance rule accepted its proposed edit ([skills-evals#71](https://github.com/Adam-S-Daniel/skills-evals/issues/71)).

@@ -97,7 +97,7 @@ published, non-prerelease release at least 7 days old. Otherwise it waits with
 `dependabot-bump-unverified`.
 
 It runs only on `pull_request_target`, which GitHub blocks by default on public
-repos from 2026-12-02. An Actions event policy declared in repo-settings'
+repos. An Actions event policy declared in repo-settings'
 `fleet.yml` allows that event for this one workflow file
 ([repo-settings ADR 0009](https://github.com/Adam-S-Daniel/repo-settings/blob/main/docs/decisions/0009-allow-pull-request-target-with-a-workflow-scoped-policy-owned-by-name.md)).
 The policy's `allowed_events` is an allowlist, so **a trigger added to this
@@ -146,11 +146,12 @@ The write-marker hook (`plugins/adam-anything-anywhere/hooks/github-write-marker
 - After a plugin move or rename, expect a one-time
   `claude plugin install <plugin>@adam-agentskills` per machine (plugin cache
   miss).
-- `sync.sh` never force-pushes a stale remote `agents-md-sync/update` branch
-  (the push is non-fast-forward and it deliberately won't override). Recover
-  by opening a PR from the stale branch and merging it to free the name, then
-  re-running sync — don't add `--force` to `sync.sh`, it could discard
-  reviewer commits on an open PR.
+- `_agent-guidance`'s `scripts/sync.sh` (the sync that delivers this file's
+  managed block; this repo has no `sync.sh` of its own) never force-pushes a
+  stale remote `agents-md-sync/update` branch (the push is non-fast-forward and
+  it deliberately won't override). Recover by opening a PR from the stale branch
+  and merging it to free the name, then re-running that sync — don't add
+  `--force` to it, it could discard reviewer commits on an open PR.
 - This marketplace deliberately has **no `renames` map** (ADR 0013): it is new,
   and the retired `agentskills` registry's plugin names never existed here.
   Adding one would be a one-way door (Claude Code keeps following it,
@@ -191,40 +192,22 @@ The write-marker hook (`plugins/adam-anything-anywhere/hooks/github-write-marker
   python3 -m pip install --ignore-installed PyYAML -r requirements-dev.txt
   ```
 
-  `--ignore-installed PyYAML` is not optional cargo. The distro ships PyYAML
-  without installer metadata, so pip refuses with `Cannot uninstall PyYAML 6.0.1,
-  RECORD file not found. Hint: The package was installed by debian.` and installs
-  **nothing else either** — one unrelated package aborts the whole file, which
-  reads as "the repo's dependencies are broken" rather than "one of them is
-  undeletable" (measurements in the evidence file linked above).
-
-  **The flag leaves the pinned version importable.** `--ignore-installed` does
-  not remove Debian's copy; it installs alongside it, so which one wins is a
-  `sys.path` ORDER question. The pinned wheel wins: pip's
-  `/usr/local/lib/python3.11/dist-packages` precedes Debian's
-  `/usr/lib/python3/dist-packages`, so `import yaml` gives **6.0.3**
-  (`requirements-dev.txt`'s pin) with the full suite green. Take test counts
-  from the current run; they change with every PR.
-
-  That distinction is the whole reason to write this down. A hook that
-  installed only the three genuinely-MISSING modules would exit 0 and look
-  correct while leaving the session testing against unpinned `pyyaml` 6.0.1 —
-  the shape that appears to work is the shape that silently reintroduces the
-  bug. So the acceptance test is never "the install exited 0"; it is
-  `python3 -c "import yaml; print(yaml.__version__)"` reporting the pinned
-  version, then the canonical gate read from `$?` unpiped.
-
-  A **venv** is the other measured-good answer and costs a `PATH`/interpreter
-  decision every later step in the session has to honor;
-  `--break-system-packages` was not tried and the name is the warning.
+  `--ignore-installed PyYAML` is required: the distro's PyYAML has no installer
+  metadata, so without the flag pip refuses and installs nothing else either.
+  The pinned wheel then wins on `sys.path`. The acceptance test is never "the
+  install exited 0"; it is `python3 -c "import yaml; print(yaml.__version__)"`
+  reporting `requirements-dev.txt`'s pinned version, then the canonical gate
+  read from `$?` unpiped. A venv also works, at the cost of a
+  `PATH`/interpreter decision every later step has to honor. Measurements and
+  the reasoning are in the evidence file linked above ("Hosted-session PyYAML
+  install measurements").
 
 - **A long background run is not a baseline if you edit while it runs.** The
-  suite takes ~5.5 minutes, and several meta-tests READ THE SOURCE FROM DISK at
+  suite takes several minutes, and several meta-tests READ THE SOURCE FROM DISK at
   run time rather than from the collected module — `test_every_test_this_repo_cites_by_name_exists`
   is one. Edit during the run and it judges the new tree against the old run,
   so a failure it reports may be from a file the run never started with.
-  (The dangling-citation case is in the evidence file linked above.) Take the baseline before editing,
-  or re-run it after — never read one that overlapped the edits.
+  Take the baseline before editing, or re-run it after — never read one that overlapped the edits.
 
 ### The freshness lint runs on a schedule
 

@@ -2,11 +2,21 @@
   "hooks": {
     "SessionStart": [
       {
-        "matcher": "startup|resume|fork",
+        "matcher": "startup",
         "hooks": [
           {
             "type": "command",
             "command": "/usr/bin/env bash \"${CLAUDE_PLUGIN_ROOT}/hooks/fleet-guidance/on-session-start.sh\"",
+            "timeout": 30
+          }
+        ]
+      },
+      {
+        "matcher": "resume|fork",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/bin/env bash \"${CLAUDE_PLUGIN_ROOT}/hooks/fleet-guidance/on-session-start.sh\" --keep-installed",
             "timeout": 30
           }
         ]

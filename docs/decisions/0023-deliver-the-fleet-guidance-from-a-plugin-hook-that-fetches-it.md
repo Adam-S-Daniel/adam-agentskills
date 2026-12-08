@@ -56,7 +56,7 @@ bundled and gated; only the guidance text is fetched. A bundled copy of
 
 - `claude-code.json`, named by `.claude-plugin/plugin.json`'s `hooks` key. One
   SessionStart group, matcher `startup|resume|fork`, one command hook,
-  `timeout` 30. `clear` and `compact` are left out because the block was
+  `timeout` 30 (split in two on 2026-12-08: see the update below). `clear` and `compact` are left out because the block was
   installed when the session began. There is **no `hooks/hooks.json`**: both
   Claude Code and Codex load that file, and this hook is Claude-only by design
   (ADR 0017). Codex reads neither the Claude manifest nor this file, and Codex
@@ -301,6 +301,29 @@ main; then remove the switch from both scripts in a later pull request. **It fai
 to the full file**: a missing, malformed or out-of-range schedule, a schedule
 naming any other payload path, or a trimmed download that fails or lacks the
 header installs `base.md` exactly as before.
+
+## Update 2026-12-08: a resume or fork keeps the installed block
+
+`claude-code.json` now has two SessionStart groups: `startup` runs the hook as
+before, and `resume|fork` runs it with `--keep-installed`, which exits without
+writing when `~/.claude/CLAUDE.md` already holds a complete fleet guidance block
+and installs as on startup when it does not.
+
+Why: a transcript check of the last 30 days (WSL and Windows homes) found that
+when a resumed session's `~/.claude/CLAUDE.md` differed from the copy already in
+its conversation, Claude Code attached the whole new file and kept the old one,
+so every later call carried two versions of the guidance: median +11k tokens of
+context on WSL and +16k on Windows at the resume, against +1–2k when the file
+was unchanged. Resuming re-ran this hook, which installs the day's version and
+experiment arm. Most of those changed copies had already been written by
+another session's startup before the resume, which this change cannot prevent;
+it stops the resume itself from rewriting the file, and from mixing two
+experiment arms in one session.
+
+The fork rule from Claude Code 2.1.214 still holds: `fork` stays matched, so a
+cloud resume or fork landing in a fresh container, which has no block, still
+gets the guidance. The cloud stand-aside (the arm hook present) and the
+skip/payload checks run before the new check and are unchanged.
 
 ## Alternatives considered
 

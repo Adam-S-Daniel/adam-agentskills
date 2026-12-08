@@ -380,7 +380,7 @@ It reports three things and repairs none of them:
    who finds them without knowing why.
 
 Precedence between managed, user and local settings is deliberately **not**
-modelled: only `false` is honored and it is honored from any of them, so
+modeled: only `false` is honored and it is honored from any of them, so
 "does some file in the chain say false" is the whole question.
 
 `syncClaudeAiPlugins` is reported as set, not judged.
@@ -392,7 +392,7 @@ that fails at the moment of use, having looked healthy until then. The check is
 that every `scripts/`, `references/`, `assets/` or `templates/` path named in a
 skill's **runnable blocks** exists inside that skill's own directory.
 
-Run the mechanised version; do not eyeball it:
+Run the mechanized version; do not eyeball it:
 
 ```bash
 python3 <registry>/scripts/check_skills.py

@@ -17,3 +17,12 @@ shares the parent's `.git`.
   Step 3 ("Worktree — do not disarm it") and the negative-control and
   destructive-path bullets are unchanged and still apply to every tree. The
   frontmatter description was left as is.
+- Trigger narrowing (desktop skill-use review, 2026-12-08): a review of real
+  sessions found most of this skill's flagged misses were worktrees and clones
+  made for ordinary feature work, which teaches nothing and dilutes the trigger.
+  The description and the "When to invoke" clone/worktree bullet now fire only
+  for throwaway trees, negative controls and untested destructive paths, and say
+  outright that a clone or worktree for real feature work is out of scope. The
+  description fell under the 400-character listing cap, so its length waiver in
+  `scripts/skills_waivers.yml` is removed. All worktree-vs-copy safety content is
+  unchanged.

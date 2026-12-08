@@ -62,6 +62,12 @@ no backfill is planned; the file adds the fields git does not capture.
 
 ---
 
+## 2026-12-08 — adam-coding-anywhere/disarm-inherited-reach — edit
+- Motivation: a review of real Desktop and CLI sessions found most of this skill's flagged misses were `git worktree add` / `git clone` made for ordinary feature work, which teaches nothing and dilutes the trigger.
+- Change: the description and the clone/worktree "When to invoke" bullet now fire only for throwaway trees, negative controls and untested destructive paths, and exclude a clone or worktree for real feature work; the description is now under the 400-character cap, so its length waiver is removed. Safety content is unchanged.
+- Eval: no run on this text yet; the last run before the edit is `20261102T232655Z-23534d` (with 7/9, without 6/9). Trigger cases for skills-evals' improve lane: should-not on a worktree for a feature branch and on a clone to fix a bug and open a PR; should-trigger on a /tmp `cp -a` copy, a negative control and a reaper dry run.
+- Outcome: pending review
+
 ## 2026-12-08 — adam-coding-local/claude-experiments — create
 
 - Motivation: 123 replay runs made with `claude -p --no-session-persistence` left no transcript, so the usage dashboard filed about 5 points of one week under "Chats or other apps, inferred"; the owner wants every experiment counted and budgeted.

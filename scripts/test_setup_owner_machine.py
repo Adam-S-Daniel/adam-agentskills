@@ -398,6 +398,18 @@ RECORD_KEYS = ["v", "ts", "kind", "session", "surface", "remote", "cli", "state"
                "sources", "sources_dropped", "uploaded"]
 
 
+def launcher_env(tmp_path):
+    """The recording launcher's environment: fixture HOME and state, with every
+    variable that could point it at a real Codex or Claude install removed."""
+    env = dict(os.environ, HOME=str(tmp_path / "launcher-home"), FLEET_GUIDANCE_FETCH="0",
+               FLEET_GUIDANCE_RECEIPT="0", FLEET_GIT_HOOKS="off",
+               XDG_STATE_HOME=str(tmp_path / "state"), XDG_CONFIG_HOME=str(tmp_path / "xdgc"))
+    for name in ("FLEET_GUIDANCE_OWNER", "CODEX_HOME", "CLAUDE_CONFIG_DIR", "FLEET_GUIDANCE_PAYLOAD",
+                 "FLEET_GUIDANCE_SKIP", "CODEX_HOOK_INPUT"):
+        env.pop(name, None)
+    return env
+
+
 def run_recording_launcher(tmp_path, stdin_text="", agents_md=None, env_extra=None):
     """Run the installed launcher against the real plugin and a fixture ~/.codex.
     Returns (completed process, parsed sessions.jsonl lines)."""
@@ -412,11 +424,7 @@ def run_recording_launcher(tmp_path, stdin_text="", agents_md=None, env_extra=No
     (home / ".claude" / "plugins").mkdir(parents=True, exist_ok=True)
     (home / ".claude" / "plugins" / "installed_plugins.json").write_text(
         json.dumps(registry), encoding="utf-8")
-    env = dict(os.environ, HOME=str(home), FLEET_GUIDANCE_FETCH="0", FLEET_GUIDANCE_RECEIPT="0",
-               FLEET_GIT_HOOKS="off", XDG_STATE_HOME=str(state), XDG_CONFIG_HOME=str(tmp_path / "xdgc"))
-    for name in ("FLEET_GUIDANCE_OWNER", "CODEX_HOME", "CLAUDE_CONFIG_DIR", "FLEET_GUIDANCE_PAYLOAD",
-                 "FLEET_GUIDANCE_SKIP", "CODEX_HOOK_INPUT"):
-        env.pop(name, None)
+    env = launcher_env(tmp_path)
     env.update(env_extra or {})
     proc = subprocess.run([shutil.which("bash") or "bash", str(launcher_path(tmp_path))],
                           env=env, capture_output=True, text=True, cwd=str(tmp_path), input=stdin_text)
@@ -450,10 +458,7 @@ def test_a_second_run_of_the_same_codex_session_writes_no_second_record(tmp_path
     proc, lines = run_recording_launcher(tmp_path, stdin_text=event)
     assert proc.returncode == 0 and len(lines) == 1
     again = subprocess.run([shutil.which("bash") or "bash", str(launcher_path(tmp_path))],
-                           env=dict(os.environ, HOME=str(tmp_path / "launcher-home"),
-                                    FLEET_GUIDANCE_FETCH="0", FLEET_GUIDANCE_RECEIPT="0",
-                                    FLEET_GIT_HOOKS="off", XDG_STATE_HOME=str(tmp_path / "state"),
-                                    XDG_CONFIG_HOME=str(tmp_path / "xdgc")),
+                           env=launcher_env(tmp_path),
                            capture_output=True, text=True, cwd=str(tmp_path), input=event)
     assert again.returncode == 0
     log = tmp_path / "state" / "fleet-guidance" / "sessions.jsonl"

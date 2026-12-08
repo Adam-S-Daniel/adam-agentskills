@@ -93,9 +93,12 @@ while IFS= read -r root; do
     # stdin closed: the plugin hook never reads the input Codex pipes here. The
     # hook runs in the background and is waited for once, so a timeout signal
     # from Codex still reaches the hook's own trap through the forward below.
+    # Trap first, so a signal that lands before $! is known cannot kill the
+    # launcher by default action and orphan the hook.
+    hook_pid=
+    trap '[[ -n ${hook_pid:-} ]] && { kill -TERM "$hook_pid" 2>/dev/null; { wait "$hook_pid"; } 2>/dev/null; }; exit 0' HUP INT TERM
     FLEET_GUIDANCE_OWNER=1 "$BASH" "$script" </dev/null &
     hook_pid=$!
-    trap 'kill -TERM "$hook_pid" 2>/dev/null; { wait "$hook_pid"; } 2>/dev/null; exit 0' HUP INT TERM
     { wait "$hook_pid"; } 2>/dev/null
     trap - HUP INT TERM
     # Then one best-effort guidance-load record (surface "codex"). It prints

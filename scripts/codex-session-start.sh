@@ -96,7 +96,7 @@ while IFS= read -r root; do
     # Trap first, so a signal that lands before $! is known cannot kill the
     # launcher by default action and orphan the hook.
     hook_pid=
-    trap '[[ -n ${hook_pid:-} ]] && { kill -TERM "$hook_pid" 2>/dev/null; { wait "$hook_pid"; } 2>/dev/null; }; exit 0' HUP INT TERM
+    trap '[[ ${hook_pid:-} =~ ^[0-9]+$ ]] && (( hook_pid > 1 )) && { kill -TERM "$hook_pid" 2>/dev/null; { wait "$hook_pid"; } 2>/dev/null; }; exit 0' HUP INT TERM
     FLEET_GUIDANCE_OWNER=1 "$BASH" "$script" </dev/null &
     hook_pid=$!
     { wait "$hook_pid"; } 2>/dev/null

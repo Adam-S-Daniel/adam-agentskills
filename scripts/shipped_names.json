@@ -22,6 +22,8 @@
     "adam-coding-anywhere/skills-doctor",
     "adam-coding-anywhere/vendor-release-impact-issues",
     "adam-coding-anywhere/workflow-path-audit",
+    "adam-coding-local/budgeting-experiment-and-eval-runs",
+    "adam-coding-local/claude-experiments",
     "adam-coding-local/launch-top-level-claude-session",
     "adam-coding-local/launch-wsl-claude-session",
     "adam-coding-local/migrate-claude-memory",

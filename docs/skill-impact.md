@@ -62,6 +62,18 @@ no backfill is planned; the file adds the fields git does not capture.
 
 ---
 
+## 2026-12-08 — adam-coding-local/budgeting-experiment-and-eval-runs — create
+- Motivation: the owner asked (2026-12-08) for a 93% stop line, the shortest description that still triggers, a name and description that make agents use the skill at the right times, and a considered answer for eval runs; `claude-experiments` named neither the budget nor evals, and Anthropic's skill rules reserve "claude" in a name
+- Change: `claude-experiments` renamed to this name, hours after it shipped and before any use (the skill gates read a basename rename as a removal plus a creation, hence two entries); description cut from 338 to 167 characters with the trigger first; default stop line 90 -> 93; reading age limit 15 -> 8 minutes, derived from 36 days of the collector's readings (PURPOSE.md, "How the 8 minutes was derived"), and a failed fetch now shows the collector's own reason; steps reordered so the runs are made countable before the pilot; new "Eval runs" section (tools that keep transcripts, and the skills-evals harness, whose own budget governs); plugin 2.3.0 -> 2.4.0
+- Eval: exempt (`adam-coding-local`, machine-bound: it needs the owner's collector folder); the tool's 21 unit tests pass; its trigger queries go to skills-evals as `evals/budgeting-experiment-and-eval-runs/trigger-eval-set.json`
+- Outcome: pending review
+
+## 2026-12-08 — adam-coding-local/claude-experiments — remove
+- Motivation: renamed, not dropped; see the `budgeting-experiment-and-eval-runs` entry above
+- Change: the directory moved to `plugins/adam-coding-local/skills/budgeting-experiment-and-eval-runs/` and the old name is retired in `scripts/shipped_names.json`. Records under the old name: no consumer `skills.lock` carries an `adam-coding-local` key, and skills-evals holds no fixtures, results or eval-protection data for it, only one request for a trigger set ([skills-evals#1231](https://github.com/Adam-S-Daniel/skills-evals/issues/1231)), closed at the rename because the only file that could answer it sits under the old name; the set for the new name goes in by its own pull request. The owner's machine picks up the new name with its next plugin update
+- Eval: exempt (`adam-coding-local`); nothing was measured under the old name
+- Outcome: pending review
+
 ## 2026-12-08 — adam-coding-anywhere/disarm-inherited-reach — edit
 - Motivation: a review of real Desktop and CLI sessions found most of this skill's flagged misses were `git worktree add` / `git clone` made for ordinary feature work, which teaches nothing and dilutes the trigger.
 - Change: the description and the clone/worktree "When to invoke" bullet now fire only for throwaway trees, negative controls and untested destructive paths, and exclude a clone or worktree for real feature work; the description is now under the 400-character cap, so its length waiver is removed. Safety content is unchanged.

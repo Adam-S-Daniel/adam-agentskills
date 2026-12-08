@@ -350,6 +350,15 @@ The method (instrument classes, fixture mining, harness rules) is skills-evals'
   SKILL.md lacks a new impact entry, a PURPOSE.md or an Eval line in an
   accepted form, and keeps `docs/skill-impact.md` append-only. The accepted
   forms are under "Rules" in that file and in the script's docstring.
+- **A rename is a removal plus a creation to that check.** It pairs a move
+  only when the basename is unchanged, so a renamed skill needs a `remove`
+  entry for the old name, a `create` entry and a `PURPOSE.md` for the new
+  one, and the old name kept in `scripts/shipped_names.json`.
+- **A number a skill tells an agent to act on has its basis in
+  `PURPOSE.md`:** the data, the rule and the date it was derived, or the
+  owner's decision and its date. With neither it is a guess; derive it or
+  drop it (one skill shipped a 15-minute limit nothing supported, and the
+  data put it at 8).
 
 ### Eval-protected skills take correctness fixes only
 

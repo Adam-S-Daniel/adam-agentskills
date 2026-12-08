@@ -62,10 +62,16 @@ no backfill is planned; the file adds the fields git does not capture.
 
 ---
 
+## 2026-12-08 — adam-coding-anywhere/disarm-inherited-reach — edit
+- Motivation: a review of real Desktop and CLI sessions found most of this skill's flagged misses were `git worktree add` / `git clone` made for ordinary feature work, which teaches nothing and dilutes the trigger.
+- Change: the description and the clone/worktree "When to invoke" bullet now fire only for throwaway trees, negative controls and untested destructive paths, and exclude a clone or worktree for real feature work; the description is now under the 400-character cap, so its length waiver is removed. Safety content is unchanged.
+- Eval: no run on this text yet; the last run before the edit is `20261102T232655Z-23534d` (with 7/9, without 6/9). Trigger cases for skills-evals' improve lane: should-not on a worktree for a feature branch and on a clone to fix a bug and open a PR; should-trigger on a /tmp `cp -a` copy, a negative control and a reaper dry run.
+- Outcome: pending review
+
 ## 2026-12-08 — adam-coding-anywhere/skills-doctor — edit
 
 - Motivation: prompt-audit sweep findings still open in [adam-agentskills#128](https://github.com/Adam-S-Daniel/adam-agentskills/issues/128): a `adam:foo` bundle name that no longer exists, a duplicated volatile count of entrypoint values and history narrative, status and `now` phrasing, and British spellings.
-- Change: `adam:foo` becomes `<plugin>:<skill>` and "the same `adam` bundle" becomes "the same bundle"; the 26-value count and "dead on six live surfaces" become "several" with a pointer to the hook's own comment; two status phrases lose their dating; `recognises`, `honoured`, `neighbouring`, `artefact`, `authorise` become American spellings (the `artefacts-and-locked` finding identifier is unchanged); bundle `adam-coding-anywhere` 2.0.2 -> 2.0.3.
+- Change: `adam:foo` becomes `<plugin>:<skill>` and "the same `adam` bundle" becomes "the same bundle"; the 26-value count and "dead on six live surfaces" become "several" with a pointer to the hook's own comment; two status phrases lose their dating; `recognises`, `honoured`, `neighbouring`, `artefact`, `authorise` become American spellings (the `artefacts-and-locked` finding identifier is unchanged); bundle `adam-coding-anywhere` 2.0.3 -> 2.0.4.
 - Eval: baseline on main before the edit: routine run `20261102T232624Z-2b2255` (bucketed-account-store): with 4/5, without 4/5; wording and spelling only, no fixture asserts these lines; the skill's own tests are run in this PR.
 - Outcome: pending review.
 

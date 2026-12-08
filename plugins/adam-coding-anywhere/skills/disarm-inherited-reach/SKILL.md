@@ -1,6 +1,6 @@
 ---
 name: disarm-inherited-reach
-description: "Sever a scratch tree's inherited push path to the real repository the moment the tree exists, before anything runs in it. Fires on the concrete act, not on how risky the work feels: copying a repo (cp -a, cp -r, rsync, untarring, a /tmp scratch tree), git clone, git worktree add, or standing up a throwaway checkout to run something in; and on any negative control - proving the verifier can fail, a mutation test, a deliberately broken tree, editing a dry-run flag or confirmation prompt or required check to watch it fire, or running an untested destructive path such as a reaper, a sweeper, a delete or force-push script, or a data migration. cp -a copies .git/config, so the copy inherits origin pointing at production. A worktree is not a copy and must be handled differently, because removing its remote removes the parent's. Use this even when you believe you are only verifying."
+description: "Sever a scratch tree's inherited push path before anything runs in it. Use for throwaway trees (cp -a, cp -r, rsync, /tmp checkouts, a clone or worktree only to run an experiment), negative controls (mutation test, broken tree, neutered dry-run flag or required check), untested destructive paths (reaper, force-push, migration). Not for a clone or worktree for real feature work pushed as a PR."
 ---
 
 # Disarm inherited reach
@@ -22,7 +22,7 @@ production.
 
 - You made a copy of a repository: `cp -a`, `cp -r`, `rsync`, untarring, a `/tmp` scratch
   tree, a second checkout "just to try something".
-- You ran `git clone` or `git worktree add` to get a scratch or throwaway tree. The one worktree or clone a session works and pushes from on purpose is not a scratch tree; this skill applies to it only when you are about to run a negative control or destructive path in it.
+- You ran `git clone` or `git worktree add` only to run something in: an experiment, a probe, a reproduction. A clone or worktree made for real feature work, which you will push as a branch and open a PR from, is not a scratch tree and does not trigger this skill; it applies there only when you are about to run a negative control or destructive path in it.
 - You are about to run a negative control: neutering a guard, a gate, a dry-run flag, a
   confirmation prompt, or a required check so you can watch it fail. Proving the verifier can
   fail. A mutation test. A deliberately broken tree.

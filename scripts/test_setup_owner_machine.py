@@ -20,11 +20,14 @@ powershell.exe, which is not something to drive from a test.
 Run: python3 -m pytest scripts/test_setup_owner_machine.py -q
 """
 
+import hashlib
 import json
 import re
 import os
 import shutil
+import signal
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -387,6 +390,145 @@ def test_the_launcher_runs_the_real_plugin_hook_and_writes_codex_agents_md(tmp_p
     text = agents.read_text(encoding="utf-8")
     assert "fleet-guidance-delivered" in text
     assert "fleet-guidance:" in proc.stdout
+
+
+PLUGIN_ROOT = REPO / "plugins" / "adam-anything-anywhere"
+RECORD_KEYS = ["v", "ts", "kind", "session", "surface", "remote", "cli", "state", "repos",
+               "guidance_version", "check_expected", "check_reported", "registry_sha",
+               "sources", "sources_dropped", "uploaded"]
+
+
+def launcher_env(tmp_path):
+    """The recording launcher's environment: fixture HOME and state, with every
+    variable that could point it at a real Codex or Claude install removed."""
+    env = dict(os.environ, HOME=str(tmp_path / "launcher-home"), FLEET_GUIDANCE_FETCH="0",
+               FLEET_GUIDANCE_RECEIPT="0", FLEET_GIT_HOOKS="off",
+               XDG_STATE_HOME=str(tmp_path / "state"), XDG_CONFIG_HOME=str(tmp_path / "xdgc"))
+    for name in ("FLEET_GUIDANCE_OWNER", "CODEX_HOME", "CLAUDE_CONFIG_DIR", "FLEET_GUIDANCE_PAYLOAD",
+                 "FLEET_GUIDANCE_SKIP", "CODEX_HOOK_INPUT"):
+        env.pop(name, None)
+    return env
+
+
+def run_recording_launcher(tmp_path, stdin_text="", agents_md=None, env_extra=None):
+    """Run the installed launcher against the real plugin and a fixture ~/.codex.
+    Returns (completed process, parsed sessions.jsonl lines)."""
+    assert run_setup(tmp_path, "--owner-machine").returncode == 0
+    home = tmp_path / "launcher-home"
+    (home / ".codex").mkdir(parents=True, exist_ok=True)
+    if agents_md is not None:
+        (home / ".codex" / "AGENTS.md").write_text(agents_md, encoding="utf-8")
+    registry = {"plugins": {"adam-anything-anywhere@adam-agentskills": [
+        {"scope": "user", "version": "1.2.12", "installPath": str(PLUGIN_ROOT)}]}}
+    state = tmp_path / "state"
+    (home / ".claude" / "plugins").mkdir(parents=True, exist_ok=True)
+    (home / ".claude" / "plugins" / "installed_plugins.json").write_text(
+        json.dumps(registry), encoding="utf-8")
+    env = launcher_env(tmp_path)
+    env.update(env_extra or {})
+    proc = subprocess.run([shutil.which("bash") or "bash", str(launcher_path(tmp_path))],
+                          env=env, capture_output=True, text=True, cwd=str(tmp_path), input=stdin_text)
+    log = state / "fleet-guidance" / "sessions.jsonl"
+    lines = [json.loads(x) for x in log.read_text(encoding="utf-8").splitlines()] if log.exists() else []
+    return proc, lines
+
+
+def test_the_launcher_records_a_codex_guidance_load_with_the_installed_version(tmp_path):
+    event = json.dumps({"session_id": "example-session-1", "hook_event_name": "SessionStart"})
+    proc, lines = run_recording_launcher(tmp_path, stdin_text=event)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert proc.stderr == ""
+    agents = (tmp_path / "launcher-home" / ".codex" / "AGENTS.md").read_text(encoding="utf-8")
+    version = re.search(r"<!-- fleet-guidance-version: ([0-9a-f]{8}) -->", agents).group(1)
+    assert len(lines) == 1
+    record = lines[0]
+    assert list(record) == RECORD_KEYS
+    assert record["surface"] == "codex" and record["kind"] == "guidance-load" and record["v"] == 1
+    assert record["state"] == "full"
+    assert record["guidance_version"] == version
+    assert record["check_expected"] is True
+    assert record["session"] == hashlib.sha256(b"example-session-1").hexdigest()[:16]
+    assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", record["ts"])
+    # Only the plugin hook's own stdout reaches Codex; the recorder adds none.
+    assert "fleet-guidance:" in proc.stdout and "guidance-load" not in proc.stdout
+
+
+def test_a_second_run_of_the_same_codex_session_writes_no_second_record(tmp_path):
+    event = json.dumps({"session_id": "example-session-2"})
+    proc, lines = run_recording_launcher(tmp_path, stdin_text=event)
+    assert proc.returncode == 0 and len(lines) == 1
+    again = subprocess.run([shutil.which("bash") or "bash", str(launcher_path(tmp_path))],
+                           env=launcher_env(tmp_path),
+                           capture_output=True, text=True, cwd=str(tmp_path), input=event)
+    assert again.returncode == 0
+    log = tmp_path / "state" / "fleet-guidance" / "sessions.jsonl"
+    assert len(log.read_text(encoding="utf-8").splitlines()) == 1
+
+
+def test_a_codex_home_without_the_full_marker_records_stub_only_or_unknown(tmp_path):
+    stub = "guidance-marker: fleet-stub\nno version here\n"
+    # FLEET_GUIDANCE_SKIP makes the plugin hook leave a hand-written AGENTS.md alone.
+    proc, lines = run_recording_launcher(
+        tmp_path, stdin_text='{"session_id":"example-session-3"}', agents_md=stub,
+        env_extra={"FLEET_GUIDANCE_SKIP": "1", "CODEX_HOME": str(tmp_path / "launcher-home" / ".codex")})
+    assert proc.returncode == 0, proc.stderr
+    assert lines[-1]["state"] in ("stub-only", "neither", "unknown")
+    assert lines[-1]["surface"] == "codex"
+
+
+def test_the_recorder_classifies_the_markers_the_way_the_claude_recorder_does(tmp_path):
+    codex = tmp_path / "codex"
+    codex.mkdir()
+    state = tmp_path / "state"
+    script = PLUGIN_ROOT / "hooks" / "fleet-guidance" / "record-codex-load.py"
+
+    def record(text, sid):
+        if text is not None:
+            (codex / "AGENTS.md").write_text(text, encoding="utf-8")
+        elif (codex / "AGENTS.md").exists():
+            (codex / "AGENTS.md").unlink()
+        proc = subprocess.run([sys.executable, "-I", str(script)], capture_output=True, text=True,
+                              env={"HOME": str(tmp_path), "CODEX_HOME": str(codex),
+                                   "XDG_STATE_HOME": str(state),
+                                   "CODEX_HOOK_INPUT": json.dumps({"session_id": sid})})
+        assert proc.returncode == 0 and proc.stdout == "" and proc.stderr == ""
+        return json.loads((state / "fleet-guidance" / "sessions.jsonl").read_text().splitlines()[-1])
+
+    full = record("x\nguidance-marker: fleet-full\n<!-- fleet-guidance-version: 0123abcd -->\n"
+                  "fleet-guidance check value: 89abcdef\n", "a")
+    assert (full["state"], full["guidance_version"], full["check_expected"]) == ("full", "0123abcd", True)
+    stub = record("guidance-marker: fleet-stub\n", "b")
+    assert (stub["state"], stub["guidance_version"], stub["check_expected"]) == ("stub-only", None, False)
+    # The marker line may carry a trailing note; the legacy signature still counts.
+    assert record("guidance-marker: fleet-full (keep it)\n", "c")["state"] == "full"
+    assert record("## Working in these repos\n", "e")["state"] == "full"
+    assert record("just notes\n", "f")["state"] == "neither"
+    missing = record(None, "d")
+    assert (missing["state"], missing["check_expected"]) == ("unknown", None)
+
+
+def test_the_launcher_forwards_a_timeout_signal_to_the_hook(tmp_path):
+    assert run_setup(tmp_path, "--owner-machine").returncode == 0
+    root = tmp_path / "plugin"
+    hook = root / "hooks" / "fleet-guidance" / "on-session-start.sh"
+    hook.parent.mkdir(parents=True)
+    marker = tmp_path / "hook-got-term"
+    hook.write_text(f"trap 'kill $!; echo term > {marker}; exit 0' TERM\necho ready\nsleep 30 &\nwait $!\n",
+                    encoding="utf-8")
+    home = tmp_path / "launcher-home"
+    (home / ".claude" / "plugins").mkdir(parents=True)
+    (home / ".claude" / "plugins" / "installed_plugins.json").write_text(json.dumps(
+        {"plugins": {"adam-anything-anywhere@adam-agentskills": [
+            {"scope": "user", "version": "1", "installPath": str(root)}]}}), encoding="utf-8")
+    env = dict(os.environ, HOME=str(home))
+    env.pop("CLAUDE_CONFIG_DIR", None)
+    proc = subprocess.Popen([shutil.which("bash") or "bash", str(launcher_path(tmp_path))], env=env,
+                            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True)
+    assert proc.stdout.readline() == "ready\n"
+    proc.send_signal(signal.SIGTERM)
+    assert proc.wait(timeout=20) == 0
+    # The launcher waits for the hook after forwarding, so the marker is there.
+    assert marker.exists()
 
 
 def test_a_plain_run_does_not_touch_a_stale_hook_section(tmp_path):

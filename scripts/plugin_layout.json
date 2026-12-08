@@ -24,7 +24,7 @@
     "adam-coding-local": {
       "defaultEnabled": false,
       "skills": [
-        "claude-experiments",
+        "budgeting-experiment-and-eval-runs",
         "launch-top-level-claude-session",
         "migrate-claude-memory",
         "sync-cc-settings-between-wsl-and-windows",

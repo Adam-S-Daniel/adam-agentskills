@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Meter check and folder registration for scripted Claude Code experiments.
+"""Meter check and folder registration for scripted batches of headless runs.
 
 Two subcommands, both reading or editing files in the usage dashboard's
 collector folder. Neither calls a model, so neither spends allowance.
 
   meter     read usage.json and say whether a planned batch fits the week
-  register  add an experiment folder to config.json under "timeline"
+  register  add a batch's stream folder to config.json under "timeline"
 
 Output never includes anything from config.json except the name given on the
 command line (the file holds the collector's gist key).
@@ -25,6 +25,10 @@ from typing import Optional
 DEFAULT_CONFIG_DIR = Path("~/.config/ai-usage")
 MAX_NAME_LENGTH = 80  # the collector cuts a name at 80 characters
 EXIT_GO, EXIT_STOP, EXIT_UNKNOWN = 0, 1, 2
+# Both defaults are explained in PURPOSE.md, "The two numbers".
+DEFAULT_STOP_AT = 93.0  # percent of the week; the owner's line
+DEFAULT_MAX_AGE_MINUTES = 8.0  # a healthy collector's reading has never been this old
+MAX_ERROR_LENGTH = 120
 
 
 class ToolError(Exception):
@@ -61,8 +65,13 @@ def meter_report(
 ) -> tuple[int, list[str]]:
     """Return (exit code, lines to print) for a usage.json document."""
     claude = usage.get("sources", {}).get("claude") if isinstance(usage, dict) else None
-    if not isinstance(claude, dict) or not claude.get("ok"):
-        return EXIT_UNKNOWN, ["unknown: no good Claude reading in usage.json (is the collector running?)"]
+    if not isinstance(claude, dict):
+        return EXIT_UNKNOWN, ["unknown: no Claude reading in usage.json (has the collector run?)"]
+    if not claude.get("ok"):
+        # The collector writes its error from a short fixed vocabulary, so it is safe to show.
+        error = claude.get("error")
+        shown = " ".join(error.split())[:MAX_ERROR_LENGTH] if isinstance(error, str) else ""
+        return EXIT_UNKNOWN, [f"unknown: the collector's last fetch failed ({shown or 'no reason given'})"]
     windows = claude.get("windows") or []
     week = find_window(windows, "seven_day")
     if week is None or not isinstance(week.get("used_pct"), (int, float)):
@@ -72,7 +81,10 @@ def meter_report(
     except ToolError:
         return EXIT_UNKNOWN, ["unknown: the reading has no time"]
     if age_minutes > max_age_minutes:
-        return EXIT_UNKNOWN, [f"unknown: the reading is {age_minutes:.0f} minutes old (limit {max_age_minutes:g})"]
+        return EXIT_UNKNOWN, [
+            f"unknown: the reading is {age_minutes:.0f} minutes old (limit {max_age_minutes:g}); "
+            "the collector has not run since"
+        ]
 
     used = float(week["used_pct"])
     lines = [f"weekly meter: {used:.1f}% used"]
@@ -138,10 +150,17 @@ def build_parser() -> argparse.ArgumentParser:
     meter = sub.add_parser("meter", help="check the weekly meter against a planned batch")
     meter.add_argument("--config-dir", type=Path, default=DEFAULT_CONFIG_DIR)
     meter.add_argument("--planned-pct", type=float, default=0.0, help="the batch's estimated spend, in %% of the week")
-    meter.add_argument("--stop-at", type=float, default=90.0, help="stop when used plus planned passes this")
-    meter.add_argument("--max-age-minutes", type=float, default=15.0)
+    meter.add_argument(
+        "--stop-at", type=float, default=DEFAULT_STOP_AT, help="stop when used plus planned passes this (default %(default)g)"
+    )
+    meter.add_argument(
+        "--max-age-minutes",
+        type=float,
+        default=DEFAULT_MAX_AGE_MINUTES,
+        help="a reading older than this is unknown (default %(default)g)",
+    )
     meter.add_argument("--now", help="ISO time to use instead of the clock (tests)")
-    reg = sub.add_parser("register", help="add an experiment folder to config.json")
+    reg = sub.add_parser("register", help="add a batch's stream folder to config.json")
     reg.add_argument("--config-dir", type=Path, default=DEFAULT_CONFIG_DIR)
     reg.add_argument("--name", required=True)
     where = reg.add_mutually_exclusive_group(required=True)

@@ -575,9 +575,9 @@ class World:
             os.kill(pid, signal.SIGKILL)
         return survivors
 
-    def run(self, *, timeout=120, **extra):
+    def run(self, *args, timeout=120, **extra):
         try:
-            proc = subprocess.run([BASH, str(ON_SESSION_START)], env=self.env(**extra),
+            proc = subprocess.run([BASH, str(ON_SESSION_START), *args], env=self.env(**extra),
                                   cwd=str(self.cwd), stdin=subprocess.DEVNULL,
                                   capture_output=True, encoding="utf-8", timeout=timeout)
         finally:
@@ -1957,6 +1957,72 @@ def test_the_arm_hook_then_the_next_sessions_full_draw_switches_back(world):
 
 
 # =================================================================================
+# Resume and fork (--keep-installed): an installed block is kept as it is
+# =================================================================================
+
+
+@posix_only
+def test_a_resume_keeps_an_installed_block_and_fetches_nothing(world):
+    experiment_world(world)  # a trimmed day: a rewrite would change the block
+    pre_existing_block(world)
+    before = world.claude_md.read_bytes()
+    proc = world.run("--keep-installed", FLEET_GUIDANCE_TODAY="2031-03-01")
+    assert proc.stdout == "fleet-guidance: kept the installed block (resume or fork)\n", proc
+    assert world.claude_md.read_bytes() == before
+    assert world.curl_calls() == [] and world.arm_lines() == []
+    assert_temp_dir_gone(world)
+
+
+@posix_only
+def test_a_resume_keeps_a_block_written_with_crlf_line_ends(world):
+    pre_existing_block(world)
+    world.claude_md.write_bytes(world.claude_md.read_bytes().replace(b"\n", b"\r\n"))
+    before = world.claude_md.read_bytes()
+    proc = world.run("--keep-installed")
+    assert proc.stdout.startswith("fleet-guidance: kept"), proc
+    assert world.claude_md.read_bytes() == before and world.curl_calls() == []
+
+
+@posix_only
+@pytest.mark.parametrize("state", ["no file", "no block", "begin marker only"])
+def test_a_resume_with_no_complete_block_installs_as_on_startup(world, state):
+    # A cloud resume or fork that lands in a fresh container still gets guidance.
+    world.claude_dir.mkdir(parents=True, exist_ok=True)
+    if state == "no block":
+        world.claude_md.write_text("my own notes\n", encoding="utf-8")
+    elif state == "begin marker only":
+        world.claude_md.write_text(
+            "<!-- BEGIN FLEET GUIDANCE (managed by _agent-guidance) — DO NOT EDIT -->\n",
+            encoding="utf-8")
+    proc = world.run("--keep-installed")
+    assert proc.stdout.startswith("fleet-guidance: installed"), proc.stdout
+    assert installed(world) == "full"
+    assert world.base_urls() == [world.raw_url]
+
+
+@posix_only
+def test_without_the_flag_an_installed_block_is_still_refreshed(world):
+    pre_existing_block(world)
+    proc = world.run()
+    assert proc.stdout.startswith("fleet-guidance: installed"), proc.stdout
+    assert installed(world) == "full"
+
+
+@posix_only
+def test_on_resume_skip_payload_and_the_cloud_stand_aside_still_come_first(world, tmp_path):
+    pre_existing_block(world)
+    proc = world.run("--keep-installed", FLEET_GUIDANCE_SKIP="1")
+    assert proc.stdout.startswith("fleet-guidance: skipped"), proc.stdout
+    assert "BEGIN FLEET GUIDANCE" not in world.claude_md.read_text(encoding="utf-8")
+    proc = world.run("--keep-installed", FLEET_GUIDANCE_PAYLOAD=str(tmp_path / "x.md"))
+    assert proc.stdout == ""
+    experiment_world(world)
+    arm_hook(world)
+    proc = world.run("--keep-installed", FLEET_GUIDANCE_TODAY="2031-03-01", **REMOTE)
+    assert proc.stdout == "" and world.curl_calls() == []
+
+
+# =================================================================================
 # Shape: the hook file, the manifests, the bundled copies
 # =================================================================================
 
@@ -1964,25 +2030,39 @@ def test_the_arm_hook_then_the_next_sessions_full_draw_switches_back(world):
 CLAUDE_CODE_JSON = HOOKS / "claude-code.json"
 
 
-def test_claude_code_json_wires_one_session_start_hook():
+def test_claude_code_json_wires_the_session_start_hook_in_two_groups():
     config = json.loads(CLAUDE_CODE_JSON.read_text(encoding="utf-8"))
     assert set(config) == {"hooks"}
     # The write-marker hook is in hooks/hooks.json (both harnesses), checked in
     # test_github_write_marker_hook.py.
     assert set(config["hooks"]) == {"SessionStart"}
     groups = config["hooks"]["SessionStart"]
-    assert len(groups) == 1
-    group = groups[0]
-    assert group["matcher"] == "startup|resume|fork"
-    assert len(group["hooks"]) == 1
-    handler = group["hooks"][0]
-    assert handler["type"] == "command"
-    assert handler["timeout"] == 30
-    # Claude-only by design (ADR 0017), so no Codex fields and no Claude-only ones.
-    assert not {"if", "args", "shell", "commandWindows"} & set(handler), handler
-    words = shlex.split(handler["command"])
-    assert words[:2] == ["/usr/bin/env", "bash"], handler["command"]
-    assert words[2:] == ["${CLAUDE_PLUGIN_ROOT}/hooks/fleet-guidance/on-session-start.sh"]
+    # startup installs; resume and fork keep an installed block, so a resumed
+    # session is not handed a second, different copy of the guidance. clear and
+    # compact stay out: the block was installed when the session began.
+    assert [g["matcher"] for g in groups] == ["startup", "resume|fork"]
+    script = "${CLAUDE_PLUGIN_ROOT}/hooks/fleet-guidance/on-session-start.sh"
+    for group, extra in zip(groups, ([], ["--keep-installed"])):
+        assert len(group["hooks"]) == 1
+        handler = group["hooks"][0]
+        assert handler["type"] == "command"
+        assert handler["timeout"] == 30
+        # Claude-only by design (ADR 0017), so no Codex fields and no Claude-only ones.
+        assert not {"if", "args", "shell", "commandWindows"} & set(handler), handler
+        words = shlex.split(handler["command"])
+        assert words[:2] == ["/usr/bin/env", "bash"], handler["command"]
+        assert words[2:] == [script, *extra]
+
+
+@pytest.mark.parametrize("source, group", [
+    ("startup", 0), ("resume", 1), ("fork", 1), ("clear", None), ("compact", None)])
+def test_each_session_start_source_reaches_the_group_meant_for_it(source, group):
+    # Claude Code reads a matcher of [A-Za-z0-9_|] only as an exact name or a
+    # |-separated list of exact names.
+    groups = json.loads(CLAUDE_CODE_JSON.read_text(encoding="utf-8"))["hooks"]["SessionStart"]
+    hits = [i for i, g in enumerate(groups)
+            if re.fullmatch(r"[A-Za-z0-9_|]+", g["matcher"]) and source in g["matcher"].split("|")]
+    assert hits == ([] if group is None else [group])
 
 
 def test_the_manifests_name_the_claude_only_file_and_codex_never_sees_it():
@@ -2024,7 +2104,7 @@ def test_the_bare_bash_rule_accepts_the_env_bash_command():
     assert errors == []
     config = json.loads(CLAUDE_CODE_JSON.read_text(encoding="utf-8"))
     assert check_consistency._bare_bash_hooks(config) == 0
-    # Negative control: a command with a bare `bash` first is reported (the
-    # SessionStart hook; the write-marker hook is in hooks/hooks.json).
+    # Negative control: a command with a bare `bash` first is reported (the two
+    # SessionStart groups; the write-marker hook is in hooks/hooks.json).
     bare = json.loads(CLAUDE_CODE_JSON.read_text(encoding="utf-8").replace("/usr/bin/env bash", "bash"))
-    assert check_consistency._bare_bash_hooks(bare) == 1
+    assert check_consistency._bare_bash_hooks(bare) == 2

@@ -193,6 +193,10 @@ Both groups use `startup|resume|fork`: since Claude Code
 [2.1.214](https://github.com/anthropics/claude-code/releases/tag/v2.1.214) a
 forked session reports source `fork` instead of `resume`, so
 `startup|resume` leaves it without the bundles and fleet guidance.
+The `adam-anything-anywhere` plugin's own fleet-guidance hook keeps `fork`
+matched for the same reason, but runs on `resume|fork` with `--keep-installed`:
+it installs only when no fleet block is present, so a resumed session is not
+handed a second, different copy of the guidance (ADR 0023, update 2026-12-08).
 
 As checked against the [current hooks documentation on 2026-10-06](https://code.claude.com/docs/en/hooks#sessionstart),
 startup and launch-time resume (`--continue` or `--resume`) hooks run while

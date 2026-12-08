@@ -83,6 +83,16 @@
 # installed block is a trimmed one, the bundled copy is installed at the block's
 # own stamp so it replaces the trimmed block instead of being kept out by it.
 #
+# RESUME AND FORK (--keep-installed): claude-code.json runs this hook with
+# --keep-installed for a resumed or forked session. When ~/.claude/CLAUDE.md
+# already holds a fleet guidance block, it keeps that block and writes nothing.
+# Rewriting it there swapped in that day's version or experiment arm, and Claude
+# Code then attached the whole new file while the old copy stayed in the
+# conversation: every later call carried two versions of the guidance (2026-12-08
+# transcript check: about 11k tokens on WSL, 16k on Windows, per resume). When
+# the block is missing (a cloud resume or fork landing in a fresh container) it
+# installs as on startup.
+#
 # Never reads stdin. Always exits 0: a broken delivery must not break a session.
 set -uo pipefail
 
@@ -112,6 +122,22 @@ remote_full=0
 if [ "${CLAUDE_CODE_REMOTE:-}" = true ]; then
   [ -f "$HOME/.claude/fleet-guidance-arm/on-session-start.sh" ] && exit 0
   remote_full=1
+fi
+
+# A resume or fork keeps an installed block (see the header). The markers are the
+# ones fleet-memory.sh writes; a trailing \r is ignored. Anything unreadable
+# counts as missing, which installs as before.
+if [ "${1:-}" = "--keep-installed" ]; then
+  dest="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/CLAUDE.md"
+  if [ -f "$dest" ] && awk '
+      { sub(/\r$/, "") }
+      $0 == "<!-- BEGIN FLEET GUIDANCE (managed by _agent-guidance) — DO NOT EDIT -->" { b = 1; next }
+      b && $0 == "<!-- END FLEET GUIDANCE -->" { e = 1 }
+      END { exit !e }
+    ' "$dest" 2>/dev/null; then
+    echo "fleet-guidance: kept the installed block (resume or fork)"
+    exit 0
+  fi
 fi
 
 # Today in America/New_York, only when the zone really is Eastern: without

@@ -14,8 +14,10 @@
 # repo has to carry a copy of the hook.
 #
 # Codex reads a hook's stdout, so this prints nothing of its own: whatever the
-# plugin hook prints passes through. It always exits 0, and when no plugin
-# install is found it says so in one line on stderr.
+# plugin hook prints passes through. After the hook it runs the install's
+# hooks/fleet-guidance/record-codex-load.py, which appends one guidance-load
+# line (surface "codex") to sessions.jsonl and prints nothing. It always exits
+# 0, and when no plugin install is found it says so in one line on stderr.
 set -u
 
 PLUGIN_KEY="adam-anything-anywhere@adam-agentskills"
@@ -67,6 +69,14 @@ for e in entries:
 PYEOF
 }
 
+# What Codex piped in (one JSON event), read before anything else, bounded in
+# size and time so a stdin that never closes cannot hold the session. Only the
+# recorder reads it, for the session id.
+hook_input=""
+if [[ ! -t 0 ]]; then
+  IFS= read -r -t 2 -N 65536 hook_input 2>/dev/null || true
+fi
+
 if ! py="$(find_python)"; then
   note "no working Python to read installed_plugins.json; nothing delivered"
   exit 0
@@ -80,9 +90,24 @@ while IFS= read -r root; do
   fi
   script="$root/$HOOK_REL"
   if [[ -f "$script" ]]; then
-    # stdin closed: Codex pipes the hook's input here and the plugin hook never reads it.
-    # exec, so a timeout signal from Codex reaches the hook's own trap.
-    FLEET_GUIDANCE_OWNER=1 exec "$BASH" "$script" </dev/null
+    # stdin closed: the plugin hook never reads the input Codex pipes here. The
+    # hook runs in the background and is waited for once, so a timeout signal
+    # from Codex still reaches the hook's own trap through the forward below.
+    # Trap first, so a signal that lands before $! is known cannot kill the
+    # launcher by default action and orphan the hook.
+    hook_pid=
+    trap '[[ ${hook_pid:-} =~ ^[0-9]+$ ]] && (( hook_pid > 1 )) && { kill -TERM "$hook_pid" 2>/dev/null; { wait "$hook_pid"; } 2>/dev/null; }; exit 0' HUP INT TERM
+    FLEET_GUIDANCE_OWNER=1 "$BASH" "$script" </dev/null &
+    hook_pid=$!
+    { wait "$hook_pid"; } 2>/dev/null
+    trap - HUP INT TERM
+    # Then one best-effort guidance-load record (surface "codex"). It prints
+    # nothing, and an older install without the recorder is skipped.
+    recorder="$root/hooks/fleet-guidance/record-codex-load.py"
+    if [[ -f "$recorder" ]]; then
+      CODEX_HOOK_INPUT="$hook_input" "$py" "$recorder" </dev/null >/dev/null 2>&1 || true
+    fi
+    exit 0
   fi
 done < <(install_paths "$py")
 

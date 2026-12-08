@@ -66,3 +66,4 @@ with `-` as `ORPHANED`, so the human check on every orphan carries that case.
   2.1.273 `blockReadsOutsideWorkingDirectories` note went with that section.
   The skill is now inventory and orphan cleanup only; the description no
   longer promises the copy into the repo, and "plugin" became "skill".
+- Prompt-audit fix (adam-agentskills issue #128): the cleanup command removed `~/.claude/projects/<munged-name>`, the parent of `memory/`, which also holds the session transcripts. It now removes only `memory/`.

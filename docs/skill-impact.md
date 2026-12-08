@@ -80,6 +80,41 @@ no backfill is planned; the file adds the fields git does not capture.
 - Eval: no run on this text yet; the last run before the edit is `20261102T232655Z-23534d` (with 7/9, without 6/9). Trigger cases for skills-evals' improve lane: should-not on a worktree for a feature branch and on a clone to fix a bug and open a PR; should-trigger on a /tmp `cp -a` copy, a negative control and a reaper dry run.
 - Outcome: pending review
 
+## 2026-12-08 — adam-coding-anywhere/skills-doctor — edit
+
+- Motivation: prompt-audit sweep findings still open in [adam-agentskills#128](https://github.com/Adam-S-Daniel/adam-agentskills/issues/128): a `adam:foo` bundle name that no longer exists, a duplicated volatile count of entrypoint values and history narrative, status and `now` phrasing, and British spellings.
+- Change: `adam:foo` becomes `<plugin>:<skill>` and "the same `adam` bundle" becomes "the same bundle"; the 26-value count and "dead on six live surfaces" become "several" with a pointer to the hook's own comment; two status phrases lose their dating; `recognises`, `honoured`, `neighbouring`, `artefact`, `authorise` become American spellings (the `artefacts-and-locked` finding identifier is unchanged); bundle `adam-coding-anywhere` 2.0.3 -> 2.0.4.
+- Eval: baseline on main before the edit: routine run `20261102T232624Z-2b2255` (bucketed-account-store): with 4/5, without 4/5; wording and spelling only, no fixture asserts these lines; the skill's own tests are run in this PR.
+- Outcome: pending review.
+
+## 2026-12-08 — adam-coding-anywhere/workflow-path-audit — edit
+
+- Motivation: prompt-audit sweep findings still open in [adam-agentskills#128](https://github.com/Adam-S-Daniel/adam-agentskills/issues/128): Step 5 says to create no workflow doc when none exists, while Output item 2 expected an up-to-date salient-paths reference in AGENTS.md. Correction class `contradiction` (eval-protected skill).
+- Change: Output item 2 now says any workflow doc the repo already has matches the filters, and that the summary says so when there is none (Step 5 governs); same bundle bump.
+- Eval: baseline on main before the edit: routine run `20261110T140514Z-a5cfb2`, all fixtures 177/177 after the last trim; this edit restarts the skill's evidence, so the next scheduled run follows in a correcting entry.
+- Outcome: pending review.
+
+## 2026-12-08 — adam-coding-local/migrate-claude-memory — edit
+
+- Motivation: prompt-audit sweep findings still open in [adam-agentskills#128](https://github.com/Adam-S-Daniel/adam-agentskills/issues/128): the orphan-cleanup command was `rm -rf ~/.claude/projects/<munged-name>`, the parent of `memory/`, which also deletes session transcripts.
+- Change: the command and the sentence above it now remove only `<munged-name>/memory`; `adam-coding-local` 2.3.0 -> 2.3.1.
+- Eval: exempt (skills-evals `evals/non-coverage.yml`)
+- Outcome: pending review.
+
+## 2026-12-08 — adam-non-coding-local/pdf-ocr-audit — edit
+
+- Motivation: prompt-audit sweep findings still open in [adam-agentskills#128](https://github.com/Adam-S-Daniel/adam-agentskills/issues/128): the venv path recommends `pip install --user pypdf`, which pip refuses inside a venv.
+- Change: the install line keeps the pinned `pypdf==6.21.4` and says to drop `--user` inside a venv; `adam-non-coding-local` 1.0.8 -> 1.0.9 (see the rename-pdfs entry below).
+- Eval: baseline on main before the edit: routine run `20261102T232211Z-058dea` (with 13/13, without 1/13); one-line install note, no fixture asserts it.
+- Outcome: pending review.
+
+## 2026-12-08 — adam-non-coding-local/rename-pdfs — edit
+
+- Motivation: prompt-audit sweep findings still open in [adam-agentskills#128](https://github.com/Adam-S-Daniel/adam-agentskills/issues/128): same `--user`-inside-a-venv command as pdf-ocr-audit.
+- Change: same one-line note on the pinned `pypdf==6.21.4` install; same bundle bump.
+- Eval: baseline on main before the edit: routine run `20261102T232136Z-d58e9f`, with 8/8, without 4/8 objective checks (1 trial); one-line install note, no fixture asserts it.
+- Outcome: pending review.
+
 ## 2026-12-08 — adam-coding-local/claude-experiments — create
 
 - Motivation: 123 replay runs made with `claude -p --no-session-persistence` left no transcript, so the usage dashboard filed about 5 points of one week under "Chats or other apps, inferred"; the owner wants every experiment counted and budgeted.

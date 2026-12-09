@@ -225,8 +225,9 @@ def test_the_hook_is_wired_once_for_both_harnesses() -> None:
         '"C:\\Program Files\\Git\\bin\\bash.exe" '
         '"%PLUGIN_ROOT%/hooks/github-write-marker/github-write-marker.sh"')
     # Claude Code merges both files, so a second registration would run it twice.
-    claude_only = json.loads(CLAUDE_CODE_JSON.read_text(encoding="utf-8"))
-    assert "PreToolUse" not in claude_only["hooks"]
+    # (claude-code.json has PreToolUse hooks of its own, the cloud-safety ones,
+    # but never this script.)
+    assert "github-write-marker" not in CLAUDE_CODE_JSON.read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("tool,matches", [

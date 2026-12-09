@@ -53,10 +53,9 @@ cloud-safe, default-enabled), `plugins/adam-coding-local/` and
 `plugins/adam-non-coding-local/` (machine-bound, opt-in) — each holding real
 `skills/<skill>/` dirs, never symlinks. Skill directory basenames must stay
 unique and never change once a skill has shipped — locked by a consumer
-`skills.lock` (the basename keys it and the `setup.sh` symlinks). Before it
-ships, a rename is a reviewed change (an example is in
-[`docs/evidence/agents-md-history-narratives.md`](docs/evidence/agents-md-history-narratives.md));
-`setup.sh` removes the links it made for a skill that no longer exists.
+`skills.lock` (the basename keys it). Before it ships, a rename is a
+reviewed change (an example is in
+[`docs/evidence/agents-md-history-narratives.md`](docs/evidence/agents-md-history-narratives.md)).
 This marketplace has no `renames` map, so a plugin name is a one-way door once
 it is enabled anywhere.
 
@@ -268,8 +267,8 @@ only). Which repo a bare path resolves in, and the reasoned waivers, are in
   auto-merge; improvements and new skills lose no name, and a removal carries
   the review line written by skills-evals' removal reviewer. `_agent-guidance`'s
   nightly consumer lock bump carries a merged removal or rename to every
-  consumer; once _agent-guidance#488 lands, a bump that drops a skill key
-  waits for the same review.
+  consumer, and a bump that drops a skill key waits for the same review
+  (`_agent-guidance`'s `scripts/bump-consumer-locks.sh`).
 
 ### Privacy: invented data only
 

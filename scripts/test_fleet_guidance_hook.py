@@ -2035,7 +2035,8 @@ def test_claude_code_json_wires_the_session_start_hook_in_two_groups():
     assert set(config) == {"hooks"}
     # The write-marker hook is in hooks/hooks.json (both harnesses), checked in
     # test_github_write_marker_hook.py.
-    assert set(config["hooks"]) == {"SessionStart"}
+    # The cloud-safety PreToolUse hooks are checked in test_cloud_safety_hooks.py.
+    assert set(config["hooks"]) == {"SessionStart", "PreToolUse"}
     groups = config["hooks"]["SessionStart"]
     # startup installs; resume and fork keep an installed block, so a resumed
     # session is not handed a second, different copy of the guidance. clear and

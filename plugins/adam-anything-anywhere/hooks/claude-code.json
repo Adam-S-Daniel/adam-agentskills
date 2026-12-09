@@ -21,6 +21,28 @@
           }
         ]
       }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "^(RemoteTrigger|mcp__.+__update_trigger)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/bin/env python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/cloud-safety/no-disable-scheduled-task.py\"",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "^mcp__.+__(create_environment|update_environment|update_trigger)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/bin/env python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/cloud-safety/no-secret-env-vars.py\"",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   }
 }

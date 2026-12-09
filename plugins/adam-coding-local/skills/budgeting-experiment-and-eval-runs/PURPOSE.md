@@ -115,3 +115,26 @@ cycles, one account, a meter that reports whole points.
   the pilot depends on.
 - Names and folders are config, never repository content; the skill's
   examples use placeholders only.
+
+## A batch of subagents (2026-12-09)
+
+Added from memory-promotion issue #221, on the owner's request of 2026-12-09
+that lessons applying beyond one project go into skills. The source is a
+2026-12-09 comparison of review designs run as subagent batches:
+
+- The subagent tool's per-run token total counted each run's new tokens but
+  not each call's re-read of its own growing context, so it can understate
+  the work tens of times over against the transcripts. Hence "price it from
+  the transcripts".
+- The orchestrating session's own calls re-read its whole context and can
+  come to a third of a batch's spend. Hence "a session on a
+  cheaper model".
+- Fable has its own weekly limit; using it up stops every Fable call on the
+  account, the eval judge included, until the reset.
+- Extra effort widened the reviews and added false alarms, not findings.
+
+None of these is a threshold an agent acts on; they are reasons to measure.
+The issue suggests moving this part to a plugin hosted sessions load, since
+subagent batches run there too. A move between plugins is a one-way door
+(docs/one-way-doors.md, item 3), so it is left for a separate, reviewed
+change.

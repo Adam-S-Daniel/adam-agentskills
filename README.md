@@ -141,7 +141,9 @@ Available skills:
 | Plugin | Invocation | Description |
 | --- | --- | --- |
 | `adam-anything-anywhere` | `/adam-anything-anywhere:finding-unknowns` | Surface and resolve a task's ambiguities before, during and after implementation: blind-spot pass, self-interview, reference-driven specs, implementation notes, post-hoc explainer or quiz. |
+| `adam-anything-anywhere` | `/adam-anything-anywhere:scheduled-task-setup` | Rules for a claude.ai scheduled task (routine) and a Claude cloud environment. |
 | `adam-anything-anywhere` | `/adam-anything-anywhere:writing-adrs` | Write a Nygard-style Architecture Decision Record in docs/decisions/ for a non-obvious decision whose context won't fit a code comment and would rot in a PR description. |
+| `adam-coding-anywhere` | `/adam-coding-anywhere:audit-by-tracing` | Find hidden defects in a system or pipeline by tracing real items through one part at a time, with a second agent checking every finding. |
 | `adam-coding-anywhere` | `/adam-coding-anywhere:ci-job-performance` | Speed up a slow GitHub Actions job or test step using measurements, not guesses. |
 | `adam-coding-anywhere` | `/adam-coding-anywhere:disarm-inherited-reach` | Sever a scratch tree's inherited push path before anything runs in it. |
 | `adam-coding-anywhere` | `/adam-coding-anywhere:fan-out-triage` | Triage a large list of items (release notes, issues, alerts, findings; dozens to thousands) against one or more repos with parallel subagents, guarding against ID drift and a thin inventory. |

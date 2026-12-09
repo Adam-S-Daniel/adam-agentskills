@@ -4,12 +4,14 @@
       "defaultEnabled": true,
       "skills": [
         "finding-unknowns",
+        "scheduled-task-setup",
         "writing-adrs"
       ]
     },
     "adam-coding-anywhere": {
       "defaultEnabled": true,
       "skills": [
+        "audit-by-tracing",
         "ci-job-performance",
         "disarm-inherited-reach",
         "fan-out-triage",

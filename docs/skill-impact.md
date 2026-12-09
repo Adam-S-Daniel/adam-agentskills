@@ -62,6 +62,24 @@ no backfill is planned; the file adds the fields git does not capture.
 
 ---
 
+## 2026-12-09 — adam-coding-anywhere/audit-by-tracing — create
+- Motivation: memory-promotion issue #221: the owner asked (2026-12-09) that lessons applying beyond one project go into skills; a 2026-12-09 comparison of review designs found open-ended reviews named 1 to 3 of 32 known problems with many false alarms, while one-part traces found mostly real, new defects
+- Change: new skill: trace real items through one part, have a cheaper second agent check every finding, fix or file the confirmed ones, count by script; how to compare review designs; plugin 2.0.4 -> 2.1.0
+- Eval: none run yet; the graduation gate needs a green with_skill arm, held for the owner's spend decision
+- Outcome: pending
+
+## 2026-12-09 — adam-anything-anywhere/scheduled-task-setup — create
+- Motivation: memory-promotion issue #221: repeated scheduled-task mistakes (writes ordered only by a spec file refused, a disabled task starving a loop guard for four days, secrets in cloud environment variables)
+- Change: new skill: stub prompt pointing at a spec in a repo, authorized writes listed in the prompt, explicit model, never disable a fresh-thread task, fire early, no secrets in environment variables; plugin 1.2.12 -> 1.3.0
+- Eval: none run yet; the graduation gate needs a green with_skill arm, held for the owner's spend decision
+- Outcome: pending
+
+## 2026-12-09 — adam-coding-local/launch-top-level-claude-session — edit
+- Motivation: memory-promotion issue #221: work handed to an older session missed current Claude Code fixes
+- Change: before a handoff, compare the session's Claude Code version and launch a linked continuation session when it is older; plugin patch bump
+- Eval: none run yet; the skill is census-covered (4 fixtures), so the touch gate needs a run, held for the owner's spend decision
+- Outcome: pending
+
 ## 2026-12-08 — adam-coding-local/budgeting-experiment-and-eval-runs — create
 - Motivation: the owner asked (2026-12-08) for a 93% stop line, the shortest description that still triggers, a name and description that make agents use the skill at the right times, and a considered answer for eval runs; `claude-experiments` named neither the budget nor evals, and Anthropic's skill rules reserve "claude" in a name
 - Change: `claude-experiments` renamed to this name, hours after it shipped and before any use (the skill gates read a basename rename as a removal plus a creation, hence two entries); description cut from 338 to 167 characters with the trigger first; default stop line 90 -> 93; reading age limit 15 -> 8 minutes, derived from 36 days of the collector's readings (PURPOSE.md, "How the 8 minutes was derived"), and a failed fetch now shows the collector's own reason; steps reordered so the runs are made countable before the pilot; new "Eval runs" section (tools that keep transcripts, and the skills-evals harness, whose own budget governs); plugin 2.3.0 -> 2.4.0

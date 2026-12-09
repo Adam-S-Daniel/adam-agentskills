@@ -65,7 +65,7 @@ no backfill is planned; the file adds the fields git does not capture.
 ## 2026-12-09 — adam-coding-local/budgeting-experiment-and-eval-runs — edit
 - Motivation: memory-promotion issue #221: the owner asked (2026-12-09) that lessons applying beyond one project go into skills; a batch of subagents spent like a `claude -p` batch but the skill named only the latter
 - Change: description and a new "A batch of subagents" section: budget and pilot it the same way, price it from transcripts, run it from a cheaper-model session, check a model's own weekly limit, pilot each effort level; plugin 2.4.0 -> 2.4.1
-- Eval: first fixture — subagent-batch trigger queries added to `evals/budgeting-experiment-and-eval-runs/` in a companion skills-evals PR; the skill is machine-bound and has no behavior fixture
+- Eval: first fixture — subagent-batch trigger queries added to `evals/budgeting-experiment-and-eval-runs/` in https://github.com/Adam-S-Daniel/skills-evals/pull/1292; the skill is machine-bound and has no behavior fixture
 - Outcome: pending review
 
 ## 2026-12-08 — adam-coding-local/budgeting-experiment-and-eval-runs — create

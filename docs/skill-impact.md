@@ -62,6 +62,12 @@ no backfill is planned; the file adds the fields git does not capture.
 
 ---
 
+## 2026-12-09 — adam-coding-local/budgeting-experiment-and-eval-runs — edit
+- Motivation: memory-promotion issue #221: the owner asked (2026-12-09) that lessons applying beyond one project go into skills; a batch of subagents spent like a `claude -p` batch but the skill named only the latter
+- Change: description and a new "A batch of subagents" section: budget and pilot it the same way, price it from transcripts, run it from a cheaper-model session, check a model's own weekly limit, pilot each effort level; plugin 2.4.0 -> 2.4.1
+- Eval: first fixture — subagent-batch trigger queries added to `evals/budgeting-experiment-and-eval-runs/` in https://github.com/Adam-S-Daniel/skills-evals/pull/1292; the skill is machine-bound and has no behavior fixture
+- Outcome: pending review
+
 ## 2026-12-08 — adam-coding-local/budgeting-experiment-and-eval-runs — create
 - Motivation: the owner asked (2026-12-08) for a 93% stop line, the shortest description that still triggers, a name and description that make agents use the skill at the right times, and a considered answer for eval runs; `claude-experiments` named neither the budget nor evals, and Anthropic's skill rules reserve "claude" in a name
 - Change: `claude-experiments` renamed to this name, hours after it shipped and before any use (the skill gates read a basename rename as a removal plus a creation, hence two entries); description cut from 338 to 167 characters with the trigger first; default stop line 90 -> 93; reading age limit 15 -> 8 minutes, derived from 36 days of the collector's readings (PURPOSE.md, "How the 8 minutes was derived"), and a failed fetch now shows the collector's own reason; steps reordered so the runs are made countable before the pilot; new "Eval runs" section (tools that keep transcripts, and the skills-evals harness, whose own budget governs); plugin 2.3.0 -> 2.4.0

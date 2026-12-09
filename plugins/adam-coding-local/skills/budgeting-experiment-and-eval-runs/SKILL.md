@@ -1,9 +1,9 @@
 ---
 name: budgeting-experiment-and-eval-runs
 description: >-
-  Use before launching a scripted batch of `claude -p` runs (experiment, eval,
-  replay, A/B, benchmark) so it fits the weekly allowance and the usage
-  dashboard counts it.
+  Use before launching a scripted batch of `claude -p` runs or subagents
+  (experiment, eval, replay, A/B, benchmark) so it fits the weekly allowance
+  and the usage dashboard counts it.
 license: MIT
 compatibility: >-
   The owner's own machine, with the AI usage dashboard's collector running.
@@ -140,6 +140,23 @@ runs, API-key runs, runs with no transcript and no stream).
   transcript and its output is not a stream, so do not register its results
   folder. Its record of what a run spent is the `usage` block of each
   `summary.json`: report from that, with the meter before and after.
+
+## A batch of subagents
+
+A batch of subagents is a batch: budget, pilot and report it as above.
+
+- **Price it from the transcripts.** Sum every call's tokens, weighted by
+  type. The subagent tool's per-run token total leaves out each call's
+  re-read of its own growing context and can understate the work tens of
+  times over.
+- **Run the batch from a session on a cheaper model** than the arms when you
+  can: its own calls re-read its whole context and can cost a third of the
+  batch.
+- **Each model can have its own weekly limit.** Using one up stops every call
+  on that model across the account, an eval judge included, until the reset.
+  Check that model's room before a batch on it.
+- **More effort is not more yield.** Pilot each effort level before scaling
+  one.
 
 ## Never
 

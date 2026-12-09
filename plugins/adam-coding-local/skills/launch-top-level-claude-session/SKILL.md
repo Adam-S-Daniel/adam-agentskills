@@ -139,6 +139,11 @@ generate the session UUID, pass an initial prompt as a single argument (so the q
 always correct), and launch a Windows Terminal window or tab — so you don't have to
 reconstruct any of it by hand.
 
+**Hand new work to a fresh session, not an old one.** Before giving new work to an
+existing session, compare its Claude Code version with the current one (`claude
+--version`). If it is older, launch a continuation session whose handoff links the old
+one instead: a session keeps the version it started with and misses later fixes.
+
 **Prefer `--prompt-file` / `-PromptFile` for anything longer than a sentence.** Write the
 handoff to a file; the session's first message becomes *"Read the file <path> and follow
 the instructions in it."* A long prompt on the command line is where quoting breaks.

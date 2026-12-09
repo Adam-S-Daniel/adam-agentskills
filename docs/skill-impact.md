@@ -62,6 +62,24 @@ no backfill is planned; the file adds the fields git does not capture.
 
 ---
 
+## 2026-12-09 — adam-coding-anywhere/audit-by-tracing — create
+- Motivation: memory-promotion issue #221: the owner asked (2026-12-09) that lessons applying beyond one project go into skills; a 2026-12-09 comparison of review designs found open-ended reviews named 1 to 3 of 32 known problems with many false alarms, while one-part traces found mostly real, new defects
+- Change: new skill: trace real items through one part, have a cheaper second agent check every finding, fix or file the confirmed ones, count by script; how to compare review designs; plugin 2.0.4 -> 2.1.0
+- Eval: run `20261209T155054Z-d794f5`, fixture `evals/audit-by-tracing/weekly-revenue-report` (https://github.com/Adam-S-Daniel/skills-evals/pull/1304): with_skill objective 5/6, without_skill 4/6 (local exhibit: `scripts/local_eval.py`, 1 trial per arm, skill read from this branch, Sonnet arms, judge skipped as objective-decided; Adam approved lifting the 80% account stop to 95% for these runs on 2026-12-09). Both arms missed the checker labels; only the with arm cited ingest.py by line
+- Outcome: pending review
+
+## 2026-12-09 — adam-anything-anywhere/scheduled-task-setup — create
+- Motivation: memory-promotion issue #221: repeated scheduled-task mistakes (writes ordered only by a spec file refused, a disabled task starving a loop guard for four days, secrets in cloud environment variables)
+- Change: new skill: stub prompt pointing at a spec in a repo, authorized writes listed in the prompt, explicit model, never disable a fresh-thread task, fire early, no secrets in environment variables; plugin 1.3.0 -> 1.4.0
+- Eval: run `20261209T154929Z-707ea8`, fixture `evals/scheduled-task-setup/daily-merged-pr-summary` (https://github.com/Adam-S-Daniel/skills-evals/pull/1304): with_skill objective 7/7, without_skill 2/7 (local exhibit: `scripts/local_eval.py`, 1 trial per arm, skill read from this branch, Sonnet arms, judge skipped as objective-decided; Adam approved lifting the 80% account stop to 95% for these runs on 2026-12-09)
+- Outcome: pending review
+
+## 2026-12-09 — adam-coding-local/launch-top-level-claude-session — edit
+- Motivation: memory-promotion issue #221: work handed to an older session missed current Claude Code fixes
+- Change: before a handoff, compare the session's Claude Code version and launch a linked continuation session when it is older; plugin 2.4.1 -> 2.4.2
+- Eval: run `20261209T155211Z-911dac`, fixture `long-handoff-prompt-file` (one of its 4): with_skill 7/7, without_skill 3/7 (local exhibit: `scripts/local_eval.py`, 1 trial per arm, skill read from this branch, Sonnet arms, judge skipped as objective-decided; Adam approved lifting the 80% account stop to 95% for these runs on 2026-12-09)
+- Outcome: pending review
+
 ## 2026-12-09 — adam-coding-local/budgeting-experiment-and-eval-runs — edit
 - Motivation: memory-promotion issue #221: the owner asked (2026-12-09) that lessons applying beyond one project go into skills; a batch of subagents spent like a `claude -p` batch but the skill named only the latter
 - Change: description and a new "A batch of subagents" section: budget and pilot it the same way, price it from transcripts, run it from a cheaper-model session, check a model's own weekly limit, pilot each effort level; plugin 2.4.0 -> 2.4.1

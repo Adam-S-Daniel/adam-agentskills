@@ -70,3 +70,10 @@ in a hosted session. It is a machine-bound coding skill;
 - Prompt-audit fix ([issue #56](https://github.com/Adam-S-Daniel/adam-agentskills/issues/56)):
   the frontmatter description was trimmed to what the skill does and when to
   use it; merge rules and launch quirks it repeated are stated in the body.
+
+## Handing work to a fresh session, not an old one (2026-12-09)
+
+Memory-promotion issue #221: a running session keeps the Claude Code version
+it started with, so new work handed to a long-lived session missed fixes the
+current version had. The skill now says to compare versions before a handoff
+and launch a continuation session that links the old one when it is older.

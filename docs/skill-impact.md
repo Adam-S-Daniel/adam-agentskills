@@ -62,6 +62,12 @@ no backfill is planned; the file adds the fields git does not capture.
 
 ---
 
+## 2026-12-09 — adam-anything-anywhere/scheduled-task-setup — edit
+- Motivation: the owner decided on 2026-12-09 (loop sweep rows 1, 3-6, 11) that agents create, delete and attach repos to scheduled tasks themselves; the skill still said the owner pastes the setup (_agent-guidance ADR 0053)
+- Change: agents create, change, delete and attach repos to tasks from the setup in the repo, paste only when the tools refuse; edit in place rather than delete (a delete takes the task's sessions); price a new task against its cap; read the model back after creating; plugin 1.4.0 -> 1.4.1
+- Eval: pending — fixture `evals/scheduled-task-setup/daily-merged-pr-summary` queued as a local exhibit on the owner's laptop
+- Outcome: pending review
+
 ## 2026-12-09 — adam-coding-anywhere/audit-by-tracing — create
 - Motivation: memory-promotion issue #221: the owner asked (2026-12-09) that lessons applying beyond one project go into skills; a 2026-12-09 comparison of review designs found open-ended reviews named 1 to 3 of 32 known problems with many false alarms, while one-part traces found mostly real, new defects
 - Change: new skill: trace real items through one part, have a cheaper second agent check every finding, fix or file the confirmed ones, count by script; how to compare review designs; plugin 2.0.4 -> 2.1.0

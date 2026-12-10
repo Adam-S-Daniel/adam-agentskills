@@ -20,8 +20,17 @@ lessons applying beyond one project go into skills.
   environment and everything it runs, so a secret there is exposed to all of
   them.
 - Keeping the real setup in a repo with a stub prompt makes it reviewable and
-  versioned; the owner pastes it at claude.ai because agents cannot edit the
-  task's settings.
+  versioned.
+- **Six owner-hand steps in seven weeks were task chores** (recreating three
+  tasks at account level, attaching repos to three), found by the 2026-12-08
+  loop sweep. The owner decided on 2026-12-09 that agents create, delete and
+  attach repos to tasks themselves, keeping these guards: an explicit model,
+  the loop's spend cap (25% of the weekly allowance, his 2026-11-15 rule),
+  never switching off a fresh-thread task, and plugin-runtime reviews staying
+  his. Record: `_agent-guidance` ADR 0053. Until then the skill said the owner
+  pastes the setup, because his account preferences said so.
+- **A delete takes the task's sessions with it** (the `delete_trigger` tool's
+  own contract), so an in-place edit keeps history a recreate loses.
 
 ## Why `adam-anything-anywhere`
 

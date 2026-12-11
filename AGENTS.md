@@ -74,8 +74,8 @@ decided in its `detect` job.
 
 Two changes do not wait (ADR 0016, its "two changes" update): a file listed in
 [`scripts/plugin_runtime_upstream_copies.json`](scripts/plugin_runtime_upstream_copies.json)
-whose bytes equal its upstream branch tip (today the bundled
-`fleet-guidance.md` fallback, so copy it from `_agent-guidance`'s current
+whose bytes equal its upstream branch tip (the bundled
+`fleet-guidance.md` fallback is the one listed, so copy it from `_agent-guidance`'s current
 `main` or it gates), and an `actions.lock` change that leaves every entry for
 the actions `plugin-runtime-review.yml` uses untouched. The list takes `.md`
 files only; a bundled script always waits. In that lockfile change, every

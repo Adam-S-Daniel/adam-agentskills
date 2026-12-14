@@ -53,3 +53,4 @@
 .githooks/** linguist-vendored
 # managed by _agent-guidance: synced tooling is vendored, not this repo's code (see ADR 0048)
 .claude/hooks/** linguist-vendored
+.agent-checks/* text eol=lf

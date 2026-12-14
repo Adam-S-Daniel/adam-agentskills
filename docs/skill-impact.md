@@ -65,7 +65,7 @@ no backfill is planned; the file adds the fields git does not capture.
 ## 2026-12-14 — adam-coding-local/launch-top-level-claude-session — edit
 - Motivation: a handoff session in _agent-guidance (issues #754, #757, #759) had every check green and was refused the merge of its own pull requests until Adam approved in the chat
 - Change: the handoff says who may merge, in the owner's words, and without that the launched session leaves pull requests green and reports them ready; plugin 2.4.2 -> 2.4.3
-- Eval: none run yet. The skill is covered (fixture `long-handoff-prompt-file`), and a local_eval.py run spends model budget, so it waits for the owner's go-ahead
+- Eval: routine run `20261214T190546Z-82c124`, fixture `long-handoff-prompt-file`: with_skill objective 7/7, without_skill 3/7 (1 trial per arm, Sonnet arms, judge skipped as objective-decided; Adam approved the run on 2026-12-14). The routine reads the skill from main, so this is the baseline before the edit, and no fixture asserts the new merge-authority paragraph
 - Outcome: pending review
 
 ## 2026-12-14 — adam-coding-anywhere/workflow-path-audit — edit

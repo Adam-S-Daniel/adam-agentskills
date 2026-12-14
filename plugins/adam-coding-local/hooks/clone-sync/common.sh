@@ -48,3 +48,4 @@ hook_dir_fallback() {
   fi
 }
 # TEMPORARY probe line for #232 B5: never merged.
+# second probe line

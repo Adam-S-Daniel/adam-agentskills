@@ -399,6 +399,12 @@ jobs:
       # still reports on every PR; a docs-only one just reports in runner-boot
       # time instead of the several minutes the Windows suite costs.
       #
+      # A push to `main` is judged the same way, on before..sha (the owner's
+      # decision of 2026-12-14; 2 of the 24 pushes in the two weeks before it
+      # were docs-only). Every other event runs in full, and so does a range
+      # that cannot be read: an empty or all-zero base (a branch-creating
+      # push) or a failed diff.
+      #
       # The inert list is an ALLOWLIST and the polarity fails open: the suites
       # run in full unless EVERY changed file matches. Measured 2026-08-31
       # before this landed: no suite this job runs reads any inert path — the
@@ -413,19 +419,30 @@ jobs:
       - name: Decide whether the suites need to run
         id: salient
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          # A pull request is judged on base..head, a push on before..sha
+          # (a merge push diffs everything the merge brought in).
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
-          if [ "$EVENT_NAME" != "pull_request" ]; then
+          case "$EVENT_NAME" in
+            pull_request|push) ;;
+            *)
+              echo "run=true" >> "$GITHUB_OUTPUT"
+              echo "::notice::${EVENT_NAME} event - running the full suite."
+              exit 0 ;;
+          esac
+          # A branch-creating push sends an all-zero `before`; an empty sha is
+          # no range either. Never let one reach `git diff`: run in full.
+          if [ -z "$BASE_SHA" ] || [ -z "${BASE_SHA//0/}" ] || [ -z "$HEAD_SHA" ]; then
             echo "run=true" >> "$GITHUB_OUTPUT"
-            echo "::notice::${EVENT_NAME} event - running the full suite."
+            echo "::notice::No base commit to diff against - running the full suite."
             exit 0
           fi
           if ! changed=$(git diff --no-renames --name-only "$BASE_SHA" "$HEAD_SHA"); then
             echo "run=true" >> "$GITHUB_OUTPUT"
-            echo "::notice::Could not diff the PR range - running the full suite."
+            echo "::notice::Could not diff the range - running the full suite."
             exit 0
           fi
           echo "Changed files:"
@@ -786,19 +803,30 @@ jobs:
       - name: Decide whether the suites need to run
         id: salient
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          # A pull request is judged on base..head, a push on before..sha
+          # (a merge push diffs everything the merge brought in).
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
-          if [ "$EVENT_NAME" != "pull_request" ]; then
+          case "$EVENT_NAME" in
+            pull_request|push) ;;
+            *)
+              echo "run=true" >> "$GITHUB_OUTPUT"
+              echo "::notice::${EVENT_NAME} event - running the full suite."
+              exit 0 ;;
+          esac
+          # A branch-creating push sends an all-zero `before`; an empty sha is
+          # no range either. Never let one reach `git diff`: run in full.
+          if [ -z "$BASE_SHA" ] || [ -z "${BASE_SHA//0/}" ] || [ -z "$HEAD_SHA" ]; then
             echo "run=true" >> "$GITHUB_OUTPUT"
-            echo "::notice::${EVENT_NAME} event - running the full suite."
+            echo "::notice::No base commit to diff against - running the full suite."
             exit 0
           fi
           if ! changed=$(git diff --no-renames --name-only "$BASE_SHA" "$HEAD_SHA"); then
             echo "run=true" >> "$GITHUB_OUTPUT"
-            echo "::notice::Could not diff the PR range - running the full suite."
+            echo "::notice::Could not diff the range - running the full suite."
             exit 0
           fi
           echo "Changed files:"

@@ -148,6 +148,13 @@ one instead: a session keeps the version it started with and misses later fixes.
 handoff to a file; the session's first message becomes *"Read the file <path> and follow
 the instructions in it."* A long prompt on the command line is where quoting breaks.
 
+**Say in the handoff who may merge, in the owner's words.** A launched session has no
+person in the room, so its permission check refuses to merge its own pull requests even
+when every check is green. If the user wants merges done without being asked, put their
+permission in the handoff: which pull requests, which merge method, and on what condition.
+You cannot grant it on their behalf. Without it, the session leaves its pull requests green
+and reports them ready to merge (`_agent-guidance`'s `docs/handoffs/README.md`).
+
 A bare `--remote-control` goes **last** on claude's command line: it takes an optional
 name, so placed before the prompt it would swallow the prompt as that name. The scripts
 order it for you.

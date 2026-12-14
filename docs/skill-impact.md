@@ -62,6 +62,12 @@ no backfill is planned; the file adds the fields git does not capture.
 
 ---
 
+## 2026-12-14 — adam-coding-local/launch-top-level-claude-session — edit
+- Motivation: a handoff session in _agent-guidance (issues #754, #757, #759) had every check green and was refused the merge of its own pull requests until Adam approved in the chat
+- Change: the handoff says who may merge, in the owner's words, and without that the launched session leaves pull requests green and reports them ready; plugin 2.4.2 -> 2.4.3
+- Eval: none run yet. The skill is covered (fixture `long-handoff-prompt-file`), and a local_eval.py run spends model budget, so it waits for the owner's go-ahead
+- Outcome: pending review
+
 ## 2026-12-09 — adam-anything-anywhere/scheduled-task-setup — edit
 - Motivation: the owner decided on 2026-12-09 (loop sweep rows 1, 3-6, 11) that agents create, delete and attach repos to scheduled tasks themselves; the skill still said the owner pastes the setup (_agent-guidance ADR 0053)
 - Change: agents create, change, delete and attach repos to tasks from the setup in the repo, paste only when the tools refuse; edit in place rather than delete (a delete takes the task's sessions); price a new task against its cap; read the model back after creating; plugin 1.4.0 -> 1.4.1

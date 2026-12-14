@@ -104,6 +104,17 @@ workflow, or a rename of the file, must be mirrored in that policy first**.
 Otherwise its runs are blocked and every pull request here becomes
 unmergeable.
 
+`.github/workflows/plugin-runtime-review-cleanup.yml` cancels the gate's runs
+left `waiting` on a pull request's superseded heads (#232, item B5). It runs on
+`pull_request_target` type `synchronize` only, with `actions: write`, and cancels
+a run only when it is older than its own run and on neither the pushed head nor
+the pull request's live head, so it never leaves a cancelled run owning
+`plugin-runtime-approval`. It is **not a required check**, on purpose: it is
+housekeeping, and a required context a skipped cleanup never reported would
+block every merge. repo-settings' `fleet.yml` holds a separate Actions event
+policy for this file, so a new trigger here must be added there first.
+`scripts/test_plugin_runtime_cleanup.py` pins every condition.
+
 ### Plugin hooks run in Claude Code AND Codex
 
 Codex loads a plugin's `hooks/hooks.json` too

@@ -21,6 +21,10 @@ description: Rules for a claude.ai scheduled task (routine) and a Claude cloud e
 - **List the writes the task may make in the prompt itself.** Auto mode
   treats the prompt, not a spec file the task reads, as the owner's words,
   so a write ordered only by the spec can be refused.
+- **A task that may merge pull requests in the repo holding its own spec**
+  keeps every write grant and limit in the prompt itself, says in the prompt
+  that the spec cannot grant what the prompt does not, and must not change
+  its own spec in a pull request it merges.
 - **Set the model explicitly** on every task, from its setup, and read it
   back after creating.
 - **Never switch off a task that starts a fresh thread per run.** An agent

@@ -62,6 +62,12 @@ no backfill is planned; the file adds the fields git does not capture.
 
 ---
 
+## 2026-12-14 — adam-anything-anywhere/scheduled-task-setup — edit
+- Motivation: [adam-agentskills#232](https://github.com/Adam-S-Daniel/adam-agentskills/issues/232) item B8, from the session working on routine prompts: a task that merges pull requests in the repo holding its own spec could widen its own grants by editing that spec; the owner approved the wording on 2026-12-14
+- Change: new rule that such a task keeps every grant and limit in its prompt, says the spec cannot grant more, and never changes its own spec in a pull request it merges; plugin 1.4.1 -> 1.4.2
+- Eval: pending — fixture `evals/scheduled-task-setup/daily-merged-pr-summary` exists but has never run (no result on skills-evals' results branch on 2026-12-14), and this session cannot run it
+- Outcome: pending review
+
 ## 2026-12-14 — adam-coding-anywhere/workflow-path-audit — edit
 
 - Motivation: [adam-agentskills#232](https://github.com/Adam-S-Daniel/adam-agentskills/issues/232) item B7, found in [wsl-automation#158](https://github.com/Adam-S-Daniel/wsl-automation/issues/158): the always-run + early-skip example handled only `pull_request` and `workflow_dispatch`. On a `push` its `git diff` got two empty shas, exited 128 and failed the job; repositories that patched around it ran their full suite on every push to `main`.

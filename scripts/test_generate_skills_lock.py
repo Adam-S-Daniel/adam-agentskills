@@ -9187,9 +9187,11 @@ def test_the_exit_trap_removes_the_temp_directory_only_in_the_shell_that_owns_it
     `timeout-absent` failure of `test_the_fetch_budget_ends_a_stalled_fetch`,
     2 in about 90 runs of it in CI.
 
-    The race itself needs thousands of iterations to show, so this runs the
+    The race depends on scheduling, so instead of provoking it this runs the
     real trap body in both places it can run and asserts what each one does:
-    a subshell keeps the directory, the owning shell removes it.
+    a subshell keeps the directory, the owning shell removes it. The body
+    calls /bin/sh by path, so this test also fails (exit 4) on a machine where
+    that `sh` reports a different parent than the shell that exec'd it.
     """
     if BASH is None:
         pytest.skip("no POSIX bash on this machine (Windows System32 bash.exe "

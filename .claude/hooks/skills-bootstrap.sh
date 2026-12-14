@@ -1129,8 +1129,12 @@ tmp="$(mktemp -d)" || emit "skills: DEGRADED — could not create a temp directo
 # registry was reported as "could not fetch". `$$` stays the main shell's pid
 # in every subshell; the `sh` the substitution execs reports, as its parent,
 # the pid of whichever shell is running this trap. They are equal only in the
-# main shell. Not $BASHPID: bash 3.2 has none.
-trap '[ "$(exec sh -c '\''echo "$PPID"'\'')" = "$$" ] && rm -rf "$tmp"' EXIT
+# main shell. Not $BASHPID: bash 3.2 has none. `/bin/sh`, not a PATH lookup:
+# on Windows a PATH with Git\bin ahead of Git\usr\bin finds Git for Windows'
+# native sh.exe launcher, whose MSYS child reports the launcher as its parent,
+# and a PATH with no `sh` at all would leave $tmp behind on every run. MSYS
+# maps /bin to /usr/bin, and every POSIX system has /bin/sh.
+trap '[ "$(exec /bin/sh -c '\''echo "$PPID"'\'')" = "$$" ] && rm -rf "$tmp"' EXIT
 
 # A FIXED path in a world-writable directory, appended to with `>>`, is a file
 # anyone can pre-create as a symlink and have this hook write through — and the

@@ -65,7 +65,7 @@ no backfill is planned; the file adds the fields git does not capture.
 ## 2026-12-14 — adam-anything-anywhere/scheduled-task-setup — edit
 - Motivation: [adam-agentskills#232](https://github.com/Adam-S-Daniel/adam-agentskills/issues/232) item B8, from the session working on routine prompts: a task that merges pull requests in the repo holding its own spec could widen its own grants by editing that spec; the owner approved the wording on 2026-12-14
 - Change: new rule that such a task keeps every grant and limit in its prompt, says the spec cannot grant more, and never changes its own spec in a pull request it merges; plugin 1.4.1 -> 1.4.2
-- Eval: pending — fixture `evals/scheduled-task-setup/daily-merged-pr-summary` exists but has never run (no result on skills-evals' results branch on 2026-12-14), and this session cannot run it
+- Eval: baseline on main before the edit: run `49367715589` (skills-evals eval.yml, fixture `evals/scheduled-task-setup/daily-merged-pr-summary`, 1 trial per arm, Sonnet arms): with_skill objective 7/7, without_skill 3/7, judge skipped as objective-decided. The fixture does not exercise the new rule; the eval lane takes no candidate branch
 - Outcome: pending review
 
 ## 2026-12-14 — adam-coding-anywhere/workflow-path-audit — edit

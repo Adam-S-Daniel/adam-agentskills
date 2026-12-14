@@ -179,18 +179,47 @@ def _git(*args: str) -> subprocess.CompletedProcess:
 # answers all of them.
 #
 # The cache answers only what it can answer exactly as git would, and every
-# other question still goes to git: a revision that is not a full hex object id
-# (a name could mean different things in different repositories), a revision
-# git cannot list, a name that is not UTF-8, a path whose `rev:path` lookup is
-# not a plain walk down the tree (see _plain_path), and anything about a
-# submodule entry, whose object need not exist here.
-_TreeEntry = Tuple[str, str, str, str]  # mode, type, object id, size ("-" for a tree)
-_TREES: Dict[Tuple[str, str], Optional[Dict[str, _TreeEntry]]] = {}
-_FULL_OBJECT_ID = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
+# other question still goes to git:
+#   * a revision that is not a full object id in this repository's own format
+#     (a 64-hex name in a SHA-1 repository is a ref name, which can move);
+#   * a revision git cannot list, or a name in it that is not UTF-8;
+#   * a path whose `rev:path` lookup is not a plain walk down the tree (see
+#     _plain_path), and anything about a submodule entry, whose object need
+#     not exist here;
+#   * a size (`ls-tree -l` would read every blob, which in a partial clone is
+#     one fetch per blob; only SKILL.md sizes are ever asked for);
+#   * a mode, unless the check runs from the top of the work tree with no
+#     GIT_*_PATHSPECS setting and the path does not start with `:`, because
+#     `ls-tree <rev> -- <path>` reads a pathspec, relative to the cwd.
+# Entries are keyed on the cwd and every GIT_* variable, so a GIT_DIR that
+# changes under the same cwd is a different repository. A malformed tree (a
+# name twice, or entries out of order) can make the listing disagree with a
+# lookup; only `hash-object --literally` makes one, and GitHub refuses it.
+_TreeEntry = Tuple[str, str, str]  # mode, type, object id
+_RepoKey = Tuple[str, Tuple[Tuple[str, str], ...]]
+_REPOS: Dict[_RepoKey, Optional[Tuple[int, str]]] = {}
+_TREES: Dict[Tuple[_RepoKey, str], Optional[Dict[str, _TreeEntry]]] = {}
+_OBJECT_ID_LENGTH = {"sha1": 40, "sha256": 64}
+
+
+def _repo_key() -> _RepoKey:
+    return (os.getcwd(), tuple(sorted((k, v) for k, v in os.environ.items()
+                                      if k.startswith("GIT_"))))
+
+
+def _repo_info(key: _RepoKey) -> Optional[Tuple[int, str]]:
+    """(object id length, cwd prefix within the work tree), once per repository."""
+    if key not in _REPOS:
+        proc = subprocess.run(["git", *_GIT_VERBATIM, "rev-parse", "--show-object-format",
+                               "--show-prefix"], capture_output=True, check=False)
+        lines = proc.stdout.decode("utf-8", "replace").split("\n")
+        length = _OBJECT_ID_LENGTH.get(lines[0].strip()) if proc.returncode == 0 else None
+        _REPOS[key] = (length, lines[1] if len(lines) > 1 else "") if length else None
+    return _REPOS[key]
 
 
 def _list_tree(rev: str) -> Optional[Dict[str, _TreeEntry]]:
-    proc = subprocess.run(["git", *_GIT_VERBATIM, "ls-tree", "-r", "-t", "-l", "-z",
+    proc = subprocess.run(["git", *_GIT_VERBATIM, "ls-tree", "-r", "-t", "-z",
                            "--full-tree", rev], capture_output=True, check=False)
     if proc.returncode != 0:
         return None
@@ -200,14 +229,14 @@ def _list_tree(rev: str) -> Optional[Dict[str, _TreeEntry]]:
             continue
         meta, tab, name = record.partition(b"\t")
         fields = meta.decode("ascii", "replace").split()
-        if not tab or len(fields) != 4:
+        if not tab or len(fields) != 3:
             return None
         try:
             path = name.decode("utf-8")
         except UnicodeDecodeError:
             return None
-        mode, kind, oid, size = fields
-        entries[path] = (mode, kind, oid, size)
+        mode, kind, oid = fields
+        entries[path] = (mode, kind, oid)
     return entries
 
 
@@ -218,15 +247,22 @@ def _plain_path(path: str) -> bool:
     return bool(path) and "\0" not in path and all(p not in ("", ".", "..") for p in parts)
 
 
-def _entry(rev: str, path: str) -> Tuple[bool, Optional[_TreeEntry]]:
+def _entry(rev: str, path: str, pathspec: bool = False) -> Tuple[bool, Optional[_TreeEntry]]:
     """(known, entry). known is False when git itself has to be asked; when it
-    is True, entry is None exactly when rev has nothing at path."""
-    if not _FULL_OBJECT_ID.fullmatch(rev) or not _plain_path(path):
+    is True, entry is None exactly when rev has nothing at path. With
+    pathspec, the question is `ls-tree <rev> -- <path>`'s, not `rev:path`'s."""
+    if not _plain_path(path) or not re.fullmatch(r"[0-9a-f]+", rev):
         return False, None
-    key = (os.getcwd(), rev)
-    if key not in _TREES:
-        _TREES[key] = _list_tree(rev)
-    entries = _TREES[key]
+    key = _repo_key()
+    info = _repo_info(key)
+    if info is None or len(rev) != info[0]:
+        return False, None
+    if pathspec and (info[1] or path.startswith(":")
+                     or any(k.endswith("_PATHSPECS") for k, _ in key[1])):
+        return False, None
+    if (key, rev) not in _TREES:
+        _TREES[(key, rev)] = _list_tree(rev)
+    entries = _TREES[(key, rev)]
     if entries is None:
         return False, None
     entry = entries.get(path)
@@ -292,7 +328,7 @@ def files_under(rev: str, root: str) -> List[str]:
 
 
 def _mode(rev: str, path: str) -> Optional[str]:
-    known, entry = _entry(rev, path)
+    known, entry = _entry(rev, path, pathspec=True)
     if known:
         return entry[0] if entry else None
     proc = _git("ls-tree", "-z", rev, "--", path)
@@ -307,9 +343,6 @@ SKILL_MD_MAX_BYTES = 1048576
 
 
 def _size(rev: str, path: str) -> int:
-    known, entry = _entry(rev, path)
-    if known and entry is not None and entry[1] == "blob":
-        return int(entry[3])
     proc = _git("cat-file", "-s", f"{rev}:{path}")
     if proc.returncode != 0:
         raise CheckError(f"git cat-file -s {rev[:12]}:{path} failed: {proc.stderr.strip()}")

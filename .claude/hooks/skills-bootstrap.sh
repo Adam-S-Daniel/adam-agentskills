@@ -1133,7 +1133,8 @@ tmp="$(mktemp -d)" || emit "skills: DEGRADED — could not create a temp directo
 # on Windows a PATH with Git\bin ahead of Git\usr\bin finds Git for Windows'
 # native sh.exe launcher, whose MSYS child reports the launcher as its parent,
 # and a PATH with no `sh` at all would leave $tmp behind on every run. MSYS
-# maps /bin to /usr/bin, and every POSIX system has /bin/sh.
+# maps /bin to /usr/bin, and every POSIX system has /bin/sh. Where it is
+# missing or cannot run (Termux), $tmp is kept: a leak, never an early delete.
 trap '[ "$(exec /bin/sh -c '\''echo "$PPID"'\'')" = "$$" ] && rm -rf "$tmp"' EXIT
 
 # A FIXED path in a world-writable directory, appended to with `>>`, is a file

@@ -9171,6 +9171,11 @@ def _exit_trap_body() -> str:
     )
     words = shlex.split(lines[0])
     assert len(words) == 3 and words[0] == "trap" and words[2] == "EXIT", words
+    # bash 3.2 (stock macOS) has no $BASHPID, and under `set -u` a trap that
+    # reads it fails and keeps $tmp on every run. No CI lane runs bash 3.2,
+    # so the body is held to not naming it.
+    assert "BASHPID" not in words[1], (
+        "the EXIT trap reads $BASHPID, which bash 3.2 does not have: " + words[1])
     return words[1]
 
 

@@ -1675,17 +1675,26 @@ def _cache_fixture(tmp_path: Path):
     tree = _git(repo, "rev-parse", f"{head}^{{tree}}")
     # A 64-hex name in a SHA-1 repository is a branch, not an object id.
     _git(repo, "branch", "a" * 64, "main")
-    paths = _git(repo, "ls-tree", "-r", "-t", "-z", "--name-only", "--full-tree", head)
-    paths = [p for p in paths.split("\0") if p]
-    paths += ["missing.md", "docs/missing.md", "docs/", "./README.md", "docs//skill-impact.md",
-              "docs/../README.md", "", "vendor/sub/inner", "README.md/x", ":README.md",
-              "readme.md", "naïve name.md", "skill-impact.md"]
+    # One path of each kind, not every file: on Windows each direct git call in
+    # the comparison costs 10 ms or more, and the kinds are what can differ.
+    paths = ["README.md", "docs", "plugins", f"plugins/{PLUGIN}/skills/{SKILL}/SKILL.md",
+             f"plugins/{PLUGIN}/skills/{SKILL}/run.sh", "docs/link", "docs/naïve name.md",
+             "vendor", "vendor/sub",
+             "missing.md", "docs/missing.md", "docs/", "./README.md", "docs//skill-impact.md",
+             "docs/../README.md", "", "vendor/sub/inner", "README.md/x", ":README.md",
+             "readme.md", "naïve name.md", "skill-impact.md"]
+    listed_paths = set(_git(repo, "ls-tree", "-r", "-t", "-z", "--name-only", "--full-tree",
+                            head).split("\0"))
+    assert {p for p in paths[:9]} <= listed_paths, sorted(set(paths[:9]) - listed_paths)
     return repo, [head, tree, "HEAD", "0" * 40, "a" * 64, head[:12]], paths
 
 
-def _answers(rev: str, path: str):
+HELPERS = ("show", "blob_id", "_tree", "_mode", "_size")
+
+
+def _answers(rev: str, path: str, helpers=HELPERS):
     out = {}
-    for name in ("show", "blob_id", "_tree", "_mode", "_size"):
+    for name in helpers:
         try:
             out[name] = getattr(owd, name)(rev, path)
         except owd.CheckError as error:
@@ -1693,35 +1702,42 @@ def _answers(rev: str, path: str):
     return out
 
 
-def _compare(monkeypatch, revs, paths):
+def _compare(monkeypatch, revs, paths, helpers=HELPERS):
     monkeypatch.setattr(owd, "_TREES", {})
     monkeypatch.setattr(owd, "_REPOS", {})
-    cached = {(r, p): _answers(r, p) for r in revs for p in paths}
+    cached = {(r, p): _answers(r, p, helpers) for r in revs for p in paths}
     with monkeypatch.context() as m:
         m.setattr(owd, "_entry", lambda rev, path, pathspec=False: (False, None))
-        direct = {(r, p): _answers(r, p) for r in revs for p in paths}
+        direct = {(r, p): _answers(r, p, helpers) for r in revs for p in paths}
     differ = {k: (cached[k], direct[k]) for k in cached if cached[k] != direct[k]}
     assert not differ, differ
 
 
-@pytest.mark.parametrize("where", ["root", "subdirectory", "icase-pathspecs", "glob-pathspecs"])
-def test_the_tree_cache_answers_exactly_as_git_does(tmp_path, monkeypatch, where):
+def test_the_tree_cache_answers_exactly_as_git_does(tmp_path, monkeypatch):
     """Each helper gives the same answer, or the same error, from the cache as
     from git asked directly: across commit, tree, symbolic, missing, abbreviated
     and 64-hex-branch revisions, every kind of entry, missing paths and path
-    spellings git resolves differently, from the top of the work tree, from a
-    subdirectory (where `ls-tree -- <path>` is relative), and with a pathspec
-    setting in the environment."""
+    spellings git resolves differently."""
+    repo, revs, paths = _cache_fixture(tmp_path)
+    monkeypatch.chdir(repo)
+    _compare(monkeypatch, revs, paths)
+    # The cache answered for the two full ids, and only for them.
+    listed = {rev for (_, rev), entries in owd._TREES.items() if entries is not None}
+    assert listed == {revs[0], revs[1]}, listed
+
+
+@pytest.mark.parametrize("where", ["subdirectory", "icase-pathspecs", "glob-pathspecs"])
+def test_the_tree_cache_answers_modes_as_git_does_off_the_root(tmp_path, monkeypatch, where):
+    """_mode is the one helper whose git question is a pathspec, which the cwd
+    and GIT_*_PATHSPECS settings change; `rev:path` lookups do not depend on
+    either. From a subdirectory and with each setting, _mode still agrees."""
     repo, revs, paths = _cache_fixture(tmp_path)
     monkeypatch.chdir(repo / "docs" if where == "subdirectory" else repo)
     if where == "icase-pathspecs":
         monkeypatch.setenv("GIT_ICASE_PATHSPECS", "1")
     if where == "glob-pathspecs":
         monkeypatch.setenv("GIT_GLOB_PATHSPECS", "1")
-    _compare(monkeypatch, revs, paths)
-    # The cache answered for the two full ids, and only for them.
-    listed = {rev for (_, rev), entries in owd._TREES.items() if entries is not None}
-    assert listed == {revs[0], revs[1]}, listed
+    _compare(monkeypatch, revs[:3], paths, helpers=("_mode",))
 
 
 def test_the_tree_cache_follows_git_dir_not_just_the_cwd(tmp_path, monkeypatch):

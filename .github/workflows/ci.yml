@@ -835,8 +835,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
+      # ubuntu-latest already ships shellcheck, so the install only ever
+      # reported "already the newest version" while its `apt-get update`
+      # stalled for 82 s and 319 s in 2 of 80 runs. Install only when the
+      # image stops carrying it.
       - name: Install shellcheck
-        run: sudo apt-get update && sudo apt-get install -y shellcheck
+        run: command -v shellcheck >/dev/null || { sudo apt-get update && sudo apt-get install -y shellcheck; }
       - name: Run shellcheck
         run: |
           # DELIBERATELY REPO-WIDE — do not narrow this back to `setup.sh` plus

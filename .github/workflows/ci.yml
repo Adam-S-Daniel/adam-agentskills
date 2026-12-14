@@ -733,16 +733,38 @@ jobs:
   #
   # That hypothetical is this job's own situation: `pytest-windows` is a
   # required status check on this repo's default branch once the repo-settings
-  # ruleset lands (declared in repo-settings' fleet.yml). So the job id below
-  # is a published contract, and this job must stay free of anything that
-  # renames its context — a `name:`, a `matrix` — or that could leave the
-  # context unreported on a PR: a `paths:` filter on the trigger, or a
-  # `concurrency:` block at either level, which lets a cancelled run win the
-  # sha and wedge the merge API. scripts/test_ci_workflow.py asserts all of
-  # that against this file, parsed.
-  pytest-windows:
+  # ruleset lands (declared in repo-settings' fleet.yml). So the job id
+  # `pytest-windows` is a published contract, and the job that carries it must
+  # stay free of anything that renames its context — a `name:`, a `matrix` —
+  # or that could leave the context unreported on a PR: a `paths:` filter on
+  # the trigger, or a `concurrency:` block at either level, which lets a
+  # cancelled run win the sha and wedge the merge API.
+  # scripts/test_ci_workflow.py asserts all of that against this file, parsed.
+  #
+  # That is why the suite runs HERE, under another id, and `pytest-windows`
+  # (the next job) only stands for it. One Windows job took a median 688 s,
+  # against 186 s for the same suite on ubuntu: about four times the
+  # worker-seconds per test, on runners whose 4 CPUs `-n auto` already fills,
+  # so more workers cannot help and more machines can. The matrix splits the
+  # suite over four of them. A matrix leg reports as
+  # `pytest-windows-shard (N)`, which no ruleset names, so these legs are not
+  # required checks; the gate job is, and it fails unless every leg succeeded.
+  #
+  # conftest.py reads the two variables below and keeps the tests whose node
+  # id hashes to this leg's index. It refuses a value it cannot use, so a leg
+  # cannot go green having selected nothing. `fail-fast: false` lets every leg
+  # finish, so one red leg does not hide what the others would have found.
+  # The matrix list and PYTEST_SHARD_TOTAL must agree; a test pins that.
+  pytest-windows-shard:
     if: github.event_name != 'schedule'
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    env:
+      PYTEST_SHARD_INDEX: ${{ matrix.shard }}
+      PYTEST_SHARD_TOTAL: 4
     defaults:
       run:
         # Git Bash, not pwsh. The pytest targets below are GLOBS, and pwsh
@@ -833,6 +855,32 @@ jobs:
       - name: Run every test suite in the repo
         if: steps.salient.outputs.run == 'true'
         run: python3 -m pytest scripts/ plugins/*/skills/*/tests/ plugins/*/skills/*/scripts/ -q -rfEs -n auto --durations=25
+
+  # The required `pytest-windows` context. It runs no tests: it reports
+  # whether every leg of `pytest-windows-shard` succeeded. It runs under
+  # `always()` so that a failed or cancelled leg fails it instead of skipping
+  # it (a skipped required check counts as passing), and it is skipped on a
+  # schedule exactly as the legs are. No `name:`, no matrix, no
+  # `concurrency:`, and no timeout: any of those could rename the context or
+  # leave a cancelled run owning it. scripts/test_ci_workflow.py pins this
+  # shape and runs the step against every result a leg can have.
+  pytest-windows:
+    needs: [pytest-windows-shard]
+    if: always() && github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Every Windows shard succeeded
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          set -euo pipefail
+          bad="$(jq -r 'to_entries[] | select(.value.result != "success") | "\(.key): \(.value.result)"' <<< "$NEEDS")"
+          count="$(jq -r 'length' <<< "$NEEDS")"
+          if [ "$count" != 1 ] || [ -n "$bad" ]; then
+            printf '::error::pytest-windows needs every shard to succeed, and got:\n%s\n' "${bad:-$count jobs}"
+            exit 1
+          fi
 
   shellcheck:
     if: github.event_name != 'schedule'

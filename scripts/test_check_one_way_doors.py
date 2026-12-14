@@ -1723,7 +1723,12 @@ def test_the_tree_cache_answers_exactly_as_git_does(tmp_path, monkeypatch):
     spellings git resolves differently."""
     repo, revs, paths = _cache_fixture(tmp_path)
     monkeypatch.chdir(repo)
-    _compare(monkeypatch, revs, paths)
+    # Every path against the two ids the cache answers for. The other revisions
+    # go to git in both arms, so a few paths show that; each direct git call
+    # costs 10 ms or more on Windows.
+    _compare(monkeypatch, revs[:2], paths)
+    _compare(monkeypatch, revs[2:], ["README.md", "docs", "missing.md"])
+    _compare(monkeypatch, revs, ["README.md"])
     # The cache answered for the two full ids, and only for them.
     listed = {rev for (_, rev), entries in owd._TREES.items() if entries is not None}
     assert listed == {revs[0], revs[1]}, listed

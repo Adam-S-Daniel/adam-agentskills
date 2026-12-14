@@ -62,6 +62,12 @@ no backfill is planned; the file adds the fields git does not capture.
 
 ---
 
+## 2026-12-14 — adam-coding-local/launch-top-level-claude-session — rejected
+- Motivation: a CI handoff session in _agent-guidance (issues #754, #757, #759) had every check green and was refused the merge of its own pull requests until Adam approved in the chat; with no person in the room, a session's permission check will not let it merge its own work
+- Change: proposed a paragraph telling the agent writing a handoff to state, in the owner's words, who may merge (which pull requests, which method, on what condition), and without it to leave pull requests green and report them ready; plugin 2.4.2 -> 2.4.3 (PR #236)
+- Eval: routine run `20261214T190546Z-82c124`, fixture `long-handoff-prompt-file`: with_skill objective 7/7, without_skill 3/7 (1 trial per arm; the routine reads main, so a baseline; no fixture asserts the paragraph)
+- Outcome: rejected 2026-12-14 by Adam. The rule lives in _agent-guidance's `docs/handoffs/README.md`, where handoffs are written, and a copy here could drift from it. This skill covers starting a session on the owner's machine, not what a handoff says, and cloud handoffs never pass through it. The skill is eval-protected, and new guidance is not a correctness fix: a session that stops and asks is the safe outcome, not a `safety-gap`. Reopen only with evidence that a session launched through this skill stalled for want of merge authority while the README rule was in place, as a fixture that asserts it
+
 ## 2026-12-14 — adam-anything-anywhere/scheduled-task-setup — edit
 - Motivation: [adam-agentskills#232](https://github.com/Adam-S-Daniel/adam-agentskills/issues/232) item B8, from the session working on routine prompts: a task that merges pull requests in the repo holding its own spec could widen its own grants by editing that spec; the owner approved the wording on 2026-12-14
 - Change: new rule that such a task keeps every grant and limit in its prompt, says the spec cannot grant more, and never changes its own spec in a pull request it merges; plugin 1.4.1 -> 1.4.2

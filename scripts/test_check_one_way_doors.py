@@ -1683,8 +1683,11 @@ def _cache_fixture(tmp_path: Path):
              "missing.md", "docs/missing.md", "docs/", "./README.md", "docs//skill-impact.md",
              "docs/../README.md", "", "vendor/sub/inner", "README.md/x", ":README.md",
              "readme.md", "naïve name.md", "skill-impact.md"]
-    listed_paths = set(_git(repo, "ls-tree", "-r", "-t", "-z", "--name-only", "--full-tree",
-                            head).split("\0"))
+    # Decoded as UTF-8 here: _git decodes with the locale's encoding, which on
+    # Windows is cp1252 and garbles the non-ASCII name.
+    listed_paths = set(subprocess.run(
+        ["git", *_GIT_VERBATIM, "-C", str(repo), "ls-tree", "-r", "-t", "-z", "--name-only",
+         "--full-tree", head], check=True, capture_output=True).stdout.decode("utf-8").split("\0"))
     assert {p for p in paths[:9]} <= listed_paths, sorted(set(paths[:9]) - listed_paths)
     return repo, [head, tree, "HEAD", "0" * 40, "a" * 64, head[:12]], paths
 

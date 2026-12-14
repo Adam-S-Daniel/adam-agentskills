@@ -105,7 +105,7 @@ Otherwise its runs are blocked and every pull request here becomes
 unmergeable.
 
 `.github/workflows/plugin-runtime-review-cleanup.yml` cancels the gate's runs
-left `waiting` on a pull request's superseded heads (#232, item B5). It runs on
+left `waiting` on a pull request's superseded heads. It runs on
 `pull_request_target` type `synchronize` only, with `actions: write`, and cancels
 a run only when it is older than its own run and on neither the pushed head nor
 the pull request's live head, so it never leaves a cancelled run owning

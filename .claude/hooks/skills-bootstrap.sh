@@ -1120,7 +1120,17 @@ else
 fi
 
 tmp="$(mktemp -d)" || emit "skills: DEGRADED — could not create a temp directory (check ${TMPDIR:-/tmp})$LEFT_IN_PLACE"
-trap 'rm -rf "$tmp"' EXIT
+# The cleanup runs only in the shell that OWNS $tmp. bash runs an inherited
+# EXIT trap in a background subshell that is signaled before it has reset the
+# traps it was forked with, and run_git's watchdog (the branch for a PATH with
+# no `timeout`) is exactly that: forked, then sent TERM as soon as git returns.
+# Unguarded, the watchdog now and then removed $tmp under the hook, the next
+# `git -C "$tmp/reg-N"` failed with "cannot change to", and a reachable
+# registry was reported as "could not fetch". `$$` stays the main shell's pid
+# in every subshell; the `sh` the substitution execs reports, as its parent,
+# the pid of whichever shell is running this trap. They are equal only in the
+# main shell. Not $BASHPID: bash 3.2 has none.
+trap '[ "$(exec sh -c '\''echo "$PPID"'\'')" = "$$" ] && rm -rf "$tmp"' EXIT
 
 # A FIXED path in a world-writable directory, appended to with `>>`, is a file
 # anyone can pre-create as a symlink and have this hook write through — and the

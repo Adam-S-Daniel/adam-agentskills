@@ -39,7 +39,10 @@ def run_inner(tmp_path, fake_pwsh_body, extra_env=None):
     work.mkdir()
     (work / "conftest.py").write_text(ROOT_CONFTEST.read_text())
     (work / "test_inner.py").write_text(INNER_TEST)
-    env = {k: v for k, v in os.environ.items() if k not in ("CI", "GITHUB_ACTIONS")}
+    # The shard variables too: the inner run loads a copy of the root conftest,
+    # which would otherwise keep only this shard's share of the two inner tests.
+    env = {k: v for k, v in os.environ.items()
+           if k not in ("CI", "GITHUB_ACTIONS", "PYTEST_SHARD_INDEX", "PYTEST_SHARD_TOTAL")}
     # Only the temp dir: a pwsh elsewhere on the machine must be unreachable.
     env["PATH"] = str(bin_dir)
     env.update(extra_env or {})

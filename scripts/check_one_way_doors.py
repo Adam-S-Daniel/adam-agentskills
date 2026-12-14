@@ -191,7 +191,7 @@ _FULL_OBJECT_ID = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 
 def _list_tree(rev: str) -> Optional[Dict[str, _TreeEntry]]:
     proc = subprocess.run(["git", *_GIT_VERBATIM, "ls-tree", "-r", "-t", "-l", "-z",
-                           "--full-tree", rev], capture_output=True)
+                           "--full-tree", rev], capture_output=True, check=False)
     if proc.returncode != 0:
         return None
     entries: Dict[str, _TreeEntry] = {}

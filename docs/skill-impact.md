@@ -68,6 +68,13 @@ no backfill is planned; the file adds the fields git does not capture.
 - Eval: none run yet. The skill is covered (fixture `long-handoff-prompt-file`), and a local_eval.py run spends model budget, so it waits for the owner's go-ahead
 - Outcome: pending review
 
+## 2026-12-14 — adam-coding-anywhere/workflow-path-audit — edit
+
+- Motivation: [adam-agentskills#232](https://github.com/Adam-S-Daniel/adam-agentskills/issues/232) item B7, found in [wsl-automation#158](https://github.com/Adam-S-Daniel/wsl-automation/issues/158): the always-run + early-skip example handled only `pull_request` and `workflow_dispatch`. On a `push` its `git diff` got two empty shas, exited 128 and failed the job; repositories that patched around it ran their full suite on every push to `main`.
+- Change: the example also triggers on `push`, diffs `github.event.before`..`github.sha` there, and runs in full on an empty or all-zero base or a failed diff; `adam-coding-anywhere` 2.1.0 -> 2.1.1.
+- Eval: baseline on main before the edit: routine run `20261214T092212Z-95d83f` (companion-skip-pair: with 8/8, without 5/8, twice); the new example's step body was run from SKILL.md against a fixture repository in 9 event cases, all as intended. No fixture asserts the push branch.
+- Outcome: pending review.
+
 ## 2026-12-09 — adam-anything-anywhere/scheduled-task-setup — edit
 - Motivation: the owner decided on 2026-12-09 (loop sweep rows 1, 3-6, 11) that agents create, delete and attach repos to scheduled tasks themselves; the skill still said the owner pastes the setup (_agent-guidance ADR 0053)
 - Change: agents create, change, delete and attach repos to tasks from the setup in the repo, paste only when the tools refuse; edit in place rather than delete (a delete takes the task's sessions); price a new task against its cap; read the model back after creating; plugin 1.4.0 -> 1.4.1

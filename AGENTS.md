@@ -180,7 +180,7 @@ The cloud-safety hooks (`plugins/adam-anything-anywhere/hooks/cloud-safety/`, wi
   auditing each file for a footer. The one command that actually runs this
   repo's suite is the one CI runs, minus its flags:
   `python3 -m pytest scripts/ plugins/*/skills/*/tests/ plugins/*/skills/*/scripts/ -q`
-  (CI adds `-rfEs -n auto`, parallel through `pytest-xdist`; the plain form
+  (CI adds `-rfEs -n auto --durations=25`, parallel through `pytest-xdist`; the plain form
   is the same tests run serially, so slower),
   and read its result from `$?` directly rather than through a pipe.
 - **A hosted session starts with NONE of the dev dependencies**, so that command

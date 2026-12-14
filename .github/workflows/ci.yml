@@ -642,7 +642,7 @@ jobs:
       # this comment's opening paragraph says goes wrong.
       - name: Run every test suite in the repo
         if: steps.salient.outputs.run == 'true'
-        run: python3 -m pytest scripts/ plugins/*/skills/*/tests/ plugins/*/skills/*/scripts/ -q -rfEs -n auto
+        run: python3 -m pytest scripts/ plugins/*/skills/*/tests/ plugins/*/skills/*/scripts/ -q -rfEs -n auto --durations=25
       # _agent-guidance ADR 0034: an edit to a skill that eval evidence
       # currently supports (verdict keep, or runs on its current text) passes
       # only as a marked correctness fix, because any edit to a skill's
@@ -826,17 +826,25 @@ jobs:
       # run-wide memory guard and collection cross-check. See the merged
       # skills-evals PR 183:
       # https://github.com/Adam-S-Daniel/skills-evals/pull/183.
+      #
+      # --durations=25 (both jobs) prints the 25 slowest tests after the run.
+      # The Windows lane costs about four times ubuntu's worker-seconds per
+      # test and its log held only dots, so nothing said where the time went.
       - name: Run every test suite in the repo
         if: steps.salient.outputs.run == 'true'
-        run: python3 -m pytest scripts/ plugins/*/skills/*/tests/ plugins/*/skills/*/scripts/ -q -rfEs -n auto
+        run: python3 -m pytest scripts/ plugins/*/skills/*/tests/ plugins/*/skills/*/scripts/ -q -rfEs -n auto --durations=25
 
   shellcheck:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
+      # ubuntu-latest already ships shellcheck, so the install only ever
+      # reported "already the newest version" while its `apt-get update`
+      # took 64 s and 319 s in 2 of 69 runs (median 5 s). Install only when
+      # the image stops carrying it.
       - name: Install shellcheck
-        run: sudo apt-get update && sudo apt-get install -y shellcheck
+        run: command -v shellcheck >/dev/null || { sudo apt-get update && sudo apt-get install -y shellcheck; }
       - name: Run shellcheck
         run: |
           # DELIBERATELY REPO-WIDE — do not narrow this back to `setup.sh` plus
@@ -853,8 +861,11 @@ jobs:
           # This step's whole failure mode was coverage nobody could see.
           #
           # No `--no-run-if-empty`, on purpose: if the find ever matches nothing,
-          # shellcheck exits 1 ("No files specified") instead of passing on an
+          # the linter exits 1 ("No files specified") instead of passing on an
           # empty set — a green step that checked nothing is the bug being fixed.
+          # (A comment line here must not open with the linter's own name:
+          # it reads such a line as one of its directives, which is what made
+          # actionlint fail on this file.)
           #
           # -S error: warnings are reported but do not fail the step. Errors still fail CI.
           #

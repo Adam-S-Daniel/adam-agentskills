@@ -346,6 +346,20 @@ improve lane instead, whose bot-opened `eval-improve/`, `retire-skill/` and
 `draft-skill/` PRs are exempt. After adding the line, re-run the check: it reads
 the body from the API.
 
+### The Windows suite runs in shards
+
+`pytest-windows`, a required check, runs no tests: it passes only when every
+leg of `ci.yml`'s `pytest-windows-shard` matrix succeeded. The legs report as
+`pytest-windows-shard (N)` and are deliberately **not** required checks: a
+matrix leg's context changes whenever the matrix does, and a required context
+that nothing reports blocks every pull request. The shard count lives in two
+places that must agree, `matrix.shard` and `PYTEST_SHARD_TOTAL`
+(`scripts/test_ci_workflow.py` pins it); `conftest.py` keeps the tests whose
+node id hashes to the leg's index and ends the run on a value it cannot use.
+Do not give `pytest-windows` a `name:`, a matrix, a `concurrency:` block or a
+timeout. One shard locally:
+`PYTEST_SHARD_INDEX=0 PYTEST_SHARD_TOTAL=4 python3 -m pytest scripts/ plugins/*/skills/*/tests/ plugins/*/skills/*/scripts/ -q`.
+
 ### Workflow edits
 
 Adding a workflow, changing its steps, or moving a file one depends on: run `/adam-coding-anywhere:workflow-path-audit` first, so every `pull_request`/`push` workflow keeps filtering on its salient paths.

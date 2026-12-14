@@ -179,10 +179,18 @@ def test_the_salience_gate_pins_the_measured_inert_list():
         "on, moving a salient file to an inert path lists only the inert "
         "destination and the suite is skipped."
     )
-    assert '"$EVENT_NAME" != "pull_request"' in body, (
-        "the salience gate lost its fail-open guard: every non-pull_request "
-        "event (push, workflow_dispatch) must run the full suite."
+    assert "pull_request|push) ;;" in body, (
+        "the salience gate lost its fail-open guard: every event but "
+        "pull_request and push (workflow_dispatch, anything new) must run the "
+        "full suite."
     )
+    assert '[ -z "${BASE_SHA//0/}" ]' in body, (
+        "the salience gate must run in full on an all-zero base (a "
+        "branch-creating push) instead of handing it to git diff."
+    )
+    env = _salience_step("pytest")["env"]
+    assert env["BASE_SHA"] == "${{ github.event.pull_request.base.sha || github.event.before }}"
+    assert env["HEAD_SHA"] == "${{ github.event.pull_request.head.sha || github.sha }}"
 
 
 @pytest.mark.parametrize("job_id", PYTEST_JOBS)
@@ -230,7 +238,7 @@ def test_the_pytest_jobs_run_the_suite_in_parallel_and_identically():
     )
 
 
-def _run_salience_body(tmp_path, changed_files, event_name, renames=()):
+def _run_salience_body(tmp_path, changed_files, event_name, renames=(), base_override=None):
     """Execute the real gate body from ci.yml in a throwaway two-commit repo
     and return the GITHUB_OUTPUT it wrote. Each (old, new) in `renames` is
     committed at `old` in the base and moved to `new` in the head."""
@@ -281,7 +289,8 @@ def _run_salience_body(tmp_path, changed_files, event_name, renames=()):
     out_file.write_text("", encoding="utf-8")
     import os
     env = {**os.environ,
-           "BASE_SHA": base, "HEAD_SHA": head, "EVENT_NAME": event_name,
+           "BASE_SHA": base if base_override is None else base_override,
+           "HEAD_SHA": head, "EVENT_NAME": event_name,
            # as_posix() so the redirection target parses the same under Git
            # Bash on Windows as under bash on Linux.
            "GITHUB_OUTPUT": out_file.as_posix()}
@@ -381,8 +390,31 @@ def test_the_gate_runs_when_a_doc_the_suite_reads_changes(tmp_path):
             f"gate's list of docs the suite reads, in both pytest jobs.")
 
 
-def test_the_gate_fails_open_off_pull_request_events(tmp_path):
-    out = _run_salience_body(tmp_path, ["docs/guide.md"], "workflow_dispatch")
+@pytest.mark.parametrize("event_name", ["workflow_dispatch", "merge_group", "schedule"])
+def test_the_gate_fails_open_off_pull_request_and_push_events(tmp_path, event_name):
+    out = _run_salience_body(tmp_path, ["docs/guide.md"], event_name)
+    assert "run=true" in out and "run=false" not in out
+
+
+def test_the_gate_skips_a_docs_only_push(tmp_path):
+    """A push to main is judged on before..sha, as a pull request is on
+    base..head (the owner's decision of 2026-12-14)."""
+    out = _run_salience_body(tmp_path, ["docs/guide.md"], "push")
+    assert "run=false" in out and "run=true" not in out
+
+
+def test_the_gate_runs_a_push_that_touches_a_salient_file(tmp_path):
+    out = _run_salience_body(tmp_path, ["docs/guide.md", "scripts/thing.py"], "push")
+    assert "run=true" in out and "run=false" not in out
+
+
+@pytest.mark.parametrize("base", ["0" * 40, "", "1234567890" * 4],
+                         ids=["branch-creating push", "empty base", "unreadable base"])
+@pytest.mark.parametrize("event_name", ["push", "pull_request"])
+def test_the_gate_runs_in_full_when_it_cannot_read_the_range(tmp_path, base, event_name):
+    """An all-zero or empty base is no range, and a base this clone lacks (a
+    force push) cannot be diffed: never skip on a range nobody read."""
+    out = _run_salience_body(tmp_path, ["docs/guide.md"], event_name, base_override=base)
     assert "run=true" in out and "run=false" not in out
 
 

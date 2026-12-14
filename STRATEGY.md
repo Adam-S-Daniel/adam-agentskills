@@ -186,3 +186,4 @@ Policy for repos in this ecosystem:
 - Using `GHA-bench` as an eval harness — evals get a dedicated `skills-evals` repo
   (old-registry issue #18, Phase 5). `GHA-bench` is treated only as a source of skills to
   extract (Phase 4).
+

@@ -68,6 +68,12 @@ no backfill is planned; the file adds the fields git does not capture.
 - Eval: baseline on main before the edit: run `49367715589` (skills-evals eval.yml, fixture `evals/scheduled-task-setup/daily-merged-pr-summary`, 1 trial per arm, Sonnet arms): with_skill objective 7/7, without_skill 3/7, judge skipped as objective-decided. The fixture does not exercise the new rule; the eval lane takes no candidate branch
 - Outcome: pending review
 
+## 2026-12-14 — adam-anything-anywhere/scheduled-task-setup — edit
+- Motivation: correcting entry: the 2026-12-09 edit entry (PR #227) merged with its Eval line still pending
+- Change: none; records the eval of the text PR #227 merged
+- Eval: run `20261214T192124Z-a8dc7d`, fixture `evals/scheduled-task-setup/daily-merged-pr-summary`: with_skill objective 7/7, without_skill 4/7 (local exhibit: `scripts/local_eval.py`, 1 trial per arm, skills-evals f54ab40, adam-agentskills 18c8f9c, Sonnet arms, judge skipped, exit 0). The without arm missed date-from-date-u, prompt-points-at-spec-on-origin-main and model-named. The 2026-12-09 attempt (`20261209T221221Z-5ac3c1`) scored nothing: an account budget stop, and a harness bug fixed in skills-evals#1324
+- Outcome: merged 2026-12-10 (PR #227)
+
 ## 2026-12-14 — adam-coding-anywhere/workflow-path-audit — edit
 
 - Motivation: [adam-agentskills#232](https://github.com/Adam-S-Daniel/adam-agentskills/issues/232) item B7, found in [wsl-automation#158](https://github.com/Adam-S-Daniel/wsl-automation/issues/158): the always-run + early-skip example handled only `pull_request` and `workflow_dispatch`. On a `push` its `git diff` got two empty shas, exited 128 and failed the job; repositories that patched around it ran their full suite on every push to `main`.

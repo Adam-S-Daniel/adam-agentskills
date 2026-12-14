@@ -131,7 +131,12 @@ def main(env: Mapping[str, str]) -> int:
     failed = 0
     for run_id in stale:
         try:
-            _api("POST", f"/repos/{repo}/actions/runs/{run_id}/cancel", token)
+            # force-cancel, not cancel: a run held at the environment's
+            # approval gate ignores a plain cancel (the API answers 202 and
+            # the run stays `waiting`; seen on adam-agentskills#245, run
+            # 49379970955). Safe here because select_superseded only ever
+            # picks runs on heads the pull request has left behind.
+            _api("POST", f"/repos/{repo}/actions/runs/{run_id}/force-cancel", token)
             log.info("cancelled run %d", run_id)
         except urllib.error.HTTPError as error:
             # 409: the run finished or was cancelled meanwhile. Nothing to do.

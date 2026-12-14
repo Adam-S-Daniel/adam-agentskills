@@ -90,7 +90,7 @@ class FakeApi:
             return {"workflow_runs": self.runs}
         if "/pulls/" in path:
             return {"head": {"sha": self.live_sha}}
-        if path.endswith("/cancel"):
+        if path.endswith("/cancel") or path.endswith("/force-cancel"):
             code = self.cancel_codes.get(int(path.split("/")[-2]))
             if code:
                 raise urllib.error.HTTPError(path, code, "nope", {}, None)
@@ -110,7 +110,10 @@ def test_main_reads_the_live_head_after_listing_and_cancels_only_superseded_runs
     listing = next(i for i, p in enumerate(order) if "/workflows/" in p)
     pull = next(i for i, p in enumerate(order) if "/pulls/" in p)
     assert listing < pull, order
-    assert [p for m, p in api.calls if m == "POST"] == ["/repos/Example/registry/actions/runs/1/cancel"]
+    assert [p for m, p in api.calls if m == "POST"] == [
+        "/repos/Example/registry/actions/runs/1/force-cancel"], (
+        "a run waiting at the approval gate ignores a plain cancel; only "
+        "force-cancel ends it")
 
 
 @pytest.mark.parametrize("fail", ["/workflows/", "/pulls/", f"/actions/runs/{OWN_ID}"])

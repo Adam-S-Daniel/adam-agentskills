@@ -9176,6 +9176,19 @@ def _exit_trap_body() -> str:
     # so the body is held to not naming it.
     assert "BASHPID" not in words[1], (
         "the EXIT trap reads $BASHPID, which bash 3.2 does not have: " + words[1])
+    # The race happens in a forked child signaled before bash resets its traps,
+    # a state the test below cannot build. There $BASH_SUBSHELL still reads 0,
+    # so a guard on it passes that test and still deletes $tmp under the hook;
+    # only a child's $PPID compared with $$ tells the shells apart. And the
+    # child is /bin/sh by path: a PATH `sh` on Windows can be Git for Windows'
+    # launcher, whose own child reports the launcher as its parent.
+    assert "BASH_SUBSHELL" not in words[1], (
+        "the EXIT trap reads $BASH_SUBSHELL, which is still 0 in the forked "
+        "child that runs it during the race: " + words[1])
+    assert "exec /bin/sh -c" in words[1] and '"$PPID"' in words[1] \
+        and '= "$$"' in words[1], (
+        "the EXIT trap must compare $$ with the $PPID of an exec'd /bin/sh: "
+        + words[1])
     return words[1]
 
 
@@ -9193,7 +9206,8 @@ def test_the_exit_trap_removes_the_temp_directory_only_in_the_shell_that_owns_it
     2 in about 90 runs of it in CI.
 
     The race depends on scheduling, so instead of provoking it this runs the
-    real trap body in both places it can run and asserts what each one does:
+    real trap body in an ordinary subshell and in the owning shell, and
+    asserts what each one does (`_exit_trap_body` pins the guard's form):
     a subshell keeps the directory, the owning shell removes it. The body
     calls /bin/sh by path, so this test also fails (exit 4) on a machine where
     that `sh` reports a different parent than the shell that exec'd it.

@@ -853,8 +853,11 @@ jobs:
           # This step's whole failure mode was coverage nobody could see.
           #
           # No `--no-run-if-empty`, on purpose: if the find ever matches nothing,
-          # shellcheck exits 1 ("No files specified") instead of passing on an
+          # the linter exits 1 ("No files specified") instead of passing on an
           # empty set — a green step that checked nothing is the bug being fixed.
+          # (A comment line here must not open with the linter's own name:
+          # it reads such a line as one of its directives, which is what made
+          # actionlint fail on this file.)
           #
           # -S error: warnings are reported but do not fail the step. Errors still fail CI.
           #

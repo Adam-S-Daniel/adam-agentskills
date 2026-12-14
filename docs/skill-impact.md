@@ -62,6 +62,18 @@ no backfill is planned; the file adds the fields git does not capture.
 
 ---
 
+## 2026-12-14 — adam-coding-anywhere/review-bash-ci-reliability — edit
+- Motivation: [adam-agentskills#242](https://github.com/Adam-S-Daniel/adam-agentskills/issues/242) item 1, memory promotion: `RUN=$(cmd1 && cmd2)` captures every command's stdout, so a command printing a URL first corrupted the value and a watcher hiding errors looped forever
+- Change: new checklist item 8 (chained commands inside a capture) with a dangerous and a safe example, and a matching step in "How to Use This Skill"; `adam-coding-anywhere` 2.1.1 -> 2.1.2
+- Eval: none — no fixture asserts the new item; the edit is a pure addition to the checklist
+- Outcome: pending review
+
+## 2026-12-14 — adam-coding-anywhere/red-ci-adamdaniel-ai — edit
+- Motivation: [adam-agentskills#242](https://github.com/Adam-S-Daniel/adam-agentskills/issues/242) item 2, memory promotion: the owner's standing direction on visual-regression baselines after a change they asked for
+- Change: new section 4: update baselines in the same PR as a separate commit for the affected projects only when the diffs are plainly caused by an owner-directed change; stop and ask if unrelated elements differ; excludes flaky diffs, unrelated PRs and side-task refreshes; same plugin bump
+- Eval: none — no fixture asserts the new section; the edit is a pure addition
+- Outcome: pending review
+
 ## 2026-12-14 — adam-coding-local/launch-top-level-claude-session — rejected
 - Motivation: a CI handoff session in _agent-guidance (issues #754, #757, #759) had every check green and was refused the merge of its own pull requests until Adam approved in the chat; with no person in the room, a session's permission check will not let it merge its own work
 - Change: proposed a paragraph telling the agent writing a handoff to state, in the owner's words, who may merge (which pull requests, which method, on what condition), and without it to leave pull requests green and report them ready; plugin 2.4.2 -> 2.4.3 (PR #236)

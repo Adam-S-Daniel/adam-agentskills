@@ -642,7 +642,7 @@ jobs:
       # this comment's opening paragraph says goes wrong.
       - name: Run every test suite in the repo
         if: steps.salient.outputs.run == 'true'
-        run: python3 -m pytest scripts/ plugins/*/skills/*/tests/ plugins/*/skills/*/scripts/ -q -rfEs -n auto
+        run: python3 -m pytest scripts/ plugins/*/skills/*/tests/ plugins/*/skills/*/scripts/ -q -rfEs -n auto --durations=25
       # _agent-guidance ADR 0034: an edit to a skill that eval evidence
       # currently supports (verdict keep, or runs on its current text) passes
       # only as a marked correctness fix, because any edit to a skill's
@@ -826,9 +826,13 @@ jobs:
       # run-wide memory guard and collection cross-check. See the merged
       # skills-evals PR 183:
       # https://github.com/Adam-S-Daniel/skills-evals/pull/183.
+      #
+      # --durations=25 (both jobs) prints the 25 slowest tests after the run.
+      # The Windows lane costs about four times ubuntu's worker-seconds per
+      # test and its log held only dots, so nothing said where the time went.
       - name: Run every test suite in the repo
         if: steps.salient.outputs.run == 'true'
-        run: python3 -m pytest scripts/ plugins/*/skills/*/tests/ plugins/*/skills/*/scripts/ -q -rfEs -n auto
+        run: python3 -m pytest scripts/ plugins/*/skills/*/tests/ plugins/*/skills/*/scripts/ -q -rfEs -n auto --durations=25
 
   shellcheck:
     if: github.event_name != 'schedule'

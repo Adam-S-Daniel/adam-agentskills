@@ -169,6 +169,72 @@ def _git(*args: str) -> subprocess.CompletedProcess:
                           capture_output=True, text=True, encoding="utf-8")
 
 
+# One `git ls-tree` per revision, instead of one git process per question.
+#
+# The check asks about single objects thousands of times (does rev:path exist,
+# its object id, its mode, its size), and each question used to be its own git
+# process: about 880 per test in test_check_one_way_doors.py. That is cheap on
+# Linux (under 0.5 ms each) and is most of the Windows suite's cost, where a
+# process takes 10 ms or more (issue 232, item B4). Listing a revision once
+# answers all of them.
+#
+# The cache answers only what it can answer exactly as git would, and every
+# other question still goes to git: a revision that is not a full hex object id
+# (a name could mean different things in different repositories), a revision
+# git cannot list, a name that is not UTF-8, a path whose `rev:path` lookup is
+# not a plain walk down the tree (see _plain_path), and anything about a
+# submodule entry, whose object need not exist here.
+_TreeEntry = Tuple[str, str, str, str]  # mode, type, object id, size ("-" for a tree)
+_TREES: Dict[Tuple[str, str], Optional[Dict[str, _TreeEntry]]] = {}
+_FULL_OBJECT_ID = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
+
+
+def _list_tree(rev: str) -> Optional[Dict[str, _TreeEntry]]:
+    proc = subprocess.run(["git", *_GIT_VERBATIM, "ls-tree", "-r", "-t", "-l", "-z",
+                           "--full-tree", rev], capture_output=True)
+    if proc.returncode != 0:
+        return None
+    entries: Dict[str, _TreeEntry] = {}
+    for record in proc.stdout.split(b"\0"):
+        if not record:
+            continue
+        meta, tab, name = record.partition(b"\t")
+        fields = meta.decode("ascii", "replace").split()
+        if not tab or len(fields) != 4:
+            return None
+        try:
+            path = name.decode("utf-8")
+        except UnicodeDecodeError:
+            return None
+        mode, kind, oid, size = fields
+        entries[path] = (mode, kind, oid, size)
+    return entries
+
+
+def _plain_path(path: str) -> bool:
+    """Whether git resolves `rev:path` by walking the tree one name at a time,
+    so that a path missing from the listing is missing from the revision."""
+    parts = path.split("/")
+    return bool(path) and "\0" not in path and all(p not in ("", ".", "..") for p in parts)
+
+
+def _entry(rev: str, path: str) -> Tuple[bool, Optional[_TreeEntry]]:
+    """(known, entry). known is False when git itself has to be asked; when it
+    is True, entry is None exactly when rev has nothing at path."""
+    if not _FULL_OBJECT_ID.fullmatch(rev) or not _plain_path(path):
+        return False, None
+    key = (os.getcwd(), rev)
+    if key not in _TREES:
+        _TREES[key] = _list_tree(rev)
+    entries = _TREES[key]
+    if entries is None:
+        return False, None
+    entry = entries.get(path)
+    if entry is not None and entry[1] not in ("blob", "tree"):
+        return False, None
+    return True, entry
+
+
 def resolve(rev: str) -> str:
     proc = _git("rev-parse", "--verify", "-q", f"{rev}^{{commit}}")
     if proc.returncode != 0 or not proc.stdout.strip():
@@ -193,7 +259,11 @@ def merge_result(base: str, head: str) -> str:
 
 def show(rev: str, path: str) -> Optional[str]:
     """File content at rev, or None when the path is not a file there."""
-    if _git("cat-file", "-e", f"{rev}:{path}").returncode != 0:
+    known, entry = _entry(rev, path)
+    if known:
+        if entry is None:
+            return None
+    elif _git("cat-file", "-e", f"{rev}:{path}").returncode != 0:
         return None
     # Bytes, decoded without newline translation: a `\r` must reach the
     # ambiguity test as itself (round 13).
@@ -206,6 +276,9 @@ def show(rev: str, path: str) -> Optional[str]:
 
 
 def blob_id(rev: str, path: str) -> Optional[str]:
+    known, entry = _entry(rev, path)
+    if known:
+        return entry[2] if entry else None
     proc = _git("rev-parse", "--verify", "-q", f"{rev}:{path}")
     return proc.stdout.strip() if proc.returncode == 0 else None
 
@@ -219,6 +292,9 @@ def files_under(rev: str, root: str) -> List[str]:
 
 
 def _mode(rev: str, path: str) -> Optional[str]:
+    known, entry = _entry(rev, path)
+    if known:
+        return entry[0] if entry else None
     proc = _git("ls-tree", "-z", rev, "--", path)
     if proc.returncode != 0:
         raise CheckError(f"git ls-tree {rev[:12]} {path} failed: {proc.stderr.strip()}")
@@ -231,6 +307,9 @@ SKILL_MD_MAX_BYTES = 1048576
 
 
 def _size(rev: str, path: str) -> int:
+    known, entry = _entry(rev, path)
+    if known and entry is not None and entry[1] == "blob":
+        return int(entry[3])
     proc = _git("cat-file", "-s", f"{rev}:{path}")
     if proc.returncode != 0:
         raise CheckError(f"git cat-file -s {rev[:12]}:{path} failed: {proc.stderr.strip()}")
@@ -243,6 +322,9 @@ def _skill_dirs(rev: str, bundle: str) -> Set[str]:
 
 
 def _tree(rev: str, path: str) -> Optional[str]:
+    known, entry = _entry(rev, path)
+    if known:
+        return entry[2] if entry else None
     proc = _git("rev-parse", "-q", "--verify", f"{rev}:{path}")
     return proc.stdout.strip() if proc.returncode == 0 else None
 

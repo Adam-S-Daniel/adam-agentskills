@@ -1649,3 +1649,82 @@ def test_a_block_line_after_a_comment_on_the_same_line_counts():
     url, blocked = owd.review_line("Adversarial-review: pass https://github.com/x/y\n\n"
                                    "<!-- note --> Adversarial-review: block https://github.com/x/z\n")
     assert url and blocked
+
+
+# --------------------------------------------------------------------------
+# the per-revision tree cache (issue 232, item B4)
+# --------------------------------------------------------------------------
+
+def _cache_fixture(tmp_path: Path):
+    repo = make_repo(tmp_path)
+    _write(repo / "plugins" / PLUGIN / "skills" / SKILL / "run.sh", "#!/bin/sh\n")
+    _git(repo, "add", "-A")
+    _git(repo, "update-index", "--chmod=+x", f"plugins/{PLUGIN}/skills/{SKILL}/run.sh")
+    _write(repo / "docs" / "naïve name.md", "x\n")
+    link = _git(repo, "hash-object", "-w", "--stdin")  # empty blob as link target
+    _git(repo, "update-index", "--add", "--cacheinfo", f"120000,{link},docs/link")
+    _git(repo, "update-index", "--add", "--cacheinfo",
+         f"160000,{'1' * 40},vendor/sub")  # a submodule whose commit is not here
+    # Committed from the index as built: `git add -A` would drop the link and the
+    # submodule entry, neither of which exists in the working tree.
+    _git(repo, "commit", "-q", "-m", "cache fixture")
+    head = _git(repo, "rev-parse", "HEAD")
+    listed = _git(repo, "ls-tree", "-r", "--full-tree", head)
+    assert "120000 blob" in listed and "160000 commit" in listed, listed
+    tree = _git(repo, "rev-parse", f"{head}^{{tree}}")
+    paths = _git(repo, "ls-tree", "-r", "-t", "-z", "--name-only", "--full-tree", head)
+    paths = [p for p in paths.split("\0") if p]
+    paths += ["missing.md", "docs/missing.md", "docs/", "./README.md", "docs//skill-impact.md",
+              "docs/../README.md", "", "vendor/sub/inner", "README.md/x"]
+    return repo, [head, tree, "HEAD", "0" * 40], paths
+
+
+def _answers(rev: str, path: str):
+    out = {}
+    for name in ("show", "blob_id", "_tree", "_mode", "_size"):
+        try:
+            out[name] = getattr(owd, name)(rev, path)
+        except owd.CheckError as error:
+            out[name] = ("CheckError", str(error))
+    return out
+
+
+def test_the_tree_cache_answers_exactly_as_git_does(tmp_path, monkeypatch):
+    """Each helper gives the same answer, or the same error, from the cache as
+    from git asked directly, across commit, tree and symbolic revisions, every
+    kind of entry, missing paths and path spellings git resolves differently."""
+    repo, revs, paths = _cache_fixture(tmp_path)
+    monkeypatch.chdir(repo)
+    monkeypatch.setattr(owd, "_TREES", {})
+    cached = {(r, p): _answers(r, p) for r in revs for p in paths}
+    with monkeypatch.context() as m:
+        m.setattr(owd, "_entry", lambda rev, path: (False, None))
+        direct = {(r, p): _answers(r, p) for r in revs for p in paths}
+    assert cached == direct
+    # The cache really answered for the two ids git can list, and remembers that
+    # it cannot list the missing one; the symbolic name never reached it.
+    here = os.getcwd()
+    assert {k for k, v in owd._TREES.items() if v is not None} == {(here, revs[0]), (here, revs[1])}
+    assert owd._TREES[(here, revs[3])] is None and (here, "HEAD") not in owd._TREES
+
+
+def test_the_tree_cache_spawns_one_git_per_revision(tmp_path, monkeypatch):
+    """The point of the cache: a hundred questions about one revision start one
+    git process, not a hundred."""
+    repo, revs, paths = _cache_fixture(tmp_path)
+    monkeypatch.chdir(repo)
+    monkeypatch.setattr(owd, "_TREES", {})
+    calls = []
+    real_run = subprocess.run
+
+    def counting_run(args, *a, **kw):
+        calls.append(args)
+        return real_run(args, *a, **kw)
+
+    monkeypatch.setattr(owd.subprocess, "run", counting_run)
+    plain = [p for p in paths if owd._plain_path(p) and not p.startswith("vendor/sub")]
+    for _ in range(20):
+        for path in plain:
+            owd.blob_id(revs[0], path)
+            owd._mode(revs[0], path)
+    assert len(calls) == 1, [c[-1] for c in calls[:5]]

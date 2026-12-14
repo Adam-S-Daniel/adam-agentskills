@@ -32,6 +32,17 @@ lessons applying beyond one project go into skills.
 - **A delete takes the task's sessions with it** (the `delete_trigger` tool's
   own contract), so an in-place edit keeps history a recreate loses.
 
+## Spec-merging tasks (2026-12-14)
+
+The rule that a task which may merge pull requests in the repo holding its
+own spec keeps every grant and limit in its prompt came from the session
+working on routine prompts on 2026-12-14, relayed as item B8 of
+adam-agentskills#232. The case: such a task reads its spec from `origin/main`,
+so a pull request it opens and merges can rewrite the spec it obeys next run,
+widening its own writes with nobody reading the change. Keeping the grants in
+the prompt, which only the owner edits, closes that loop. The owner approved
+the wording on 2026-12-14 ("B8 ok" on #232).
+
 ## Why `adam-anything-anywhere`
 
 Scheduled tasks are set up from any surface and are not only for coding

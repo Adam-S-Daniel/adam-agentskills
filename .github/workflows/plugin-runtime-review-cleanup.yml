@@ -1,0 +1,58 @@
+# Cancels plugin-runtime-review runs left `waiting` on a pull request's
+# superseded head shas (adam-agentskills#232, item B5; the owner approved
+# building it on 2026-12-14). Each push to a gated pull request starts a run
+# that waits for the owner, and the runs on earlier heads used to sit in
+# `waiting` until GitHub expired them 30 days later.
+#
+# It must never cancel a run that still decides the required
+# `plugin-runtime-approval` context, so scripts/plugin_runtime_cleanup.py
+# cancels only runs created before this one, on the same head repository and
+# branch, whose head sha is neither the pushed sha nor the pull request's live
+# head (read after listing). Its docstring has the reasoning, and
+# scripts/test_plugin_runtime_cleanup.py pins every condition.
+#
+# pull_request_target, type synchronize only, for the same reason as the gate:
+# it runs the BASE branch's copy of this file and the script, so a pull request
+# cannot change what cancels its own runs, and nothing from the head is checked
+# out or run. Not `closed`: cancelling the current head's run on close would
+# leave a cancelled run owning the context if the pull request were reopened.
+# GitHub blocks pull_request_target on public repos without an Actions policy;
+# repo-settings' fleet.yml declares one for this file alone, so a new trigger
+# here must be added there first.
+#
+# Not a required check, on purpose: it is housekeeping, and a required context
+# that a skipped or failed cleanup never reported would block every merge. No
+# `paths:` filter: whether there is anything to cancel is answered by the API,
+# not by the files a push changed.
+name: Plugin runtime review cleanup
+
+on:
+  pull_request_target:
+    types: [synchronize]
+
+permissions:
+  contents: read
+  pull-requests: read
+  actions: write
+
+jobs:
+  cancel-superseded:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Cancel waiting runs on superseded heads
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          RUN_ID: ${{ github.run_id }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          EVENT_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 scripts/plugin_runtime_cleanup.py

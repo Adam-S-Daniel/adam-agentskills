@@ -841,8 +841,8 @@ jobs:
       - uses: actions/checkout@v7.0.1
       # ubuntu-latest already ships shellcheck, so the install only ever
       # reported "already the newest version" while its `apt-get update`
-      # stalled for 82 s and 319 s in 2 of 80 runs. Install only when the
-      # image stops carrying it.
+      # took 64 s and 319 s in 2 of 69 runs (median 5 s). Install only when
+      # the image stops carrying it.
       - name: Install shellcheck
         run: command -v shellcheck >/dev/null || { sudo apt-get update && sudo apt-get install -y shellcheck; }
       - name: Run shellcheck

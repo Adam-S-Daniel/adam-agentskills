@@ -118,21 +118,6 @@ Search for: every `$(` substitution in scripts with `set -e`. In a test harness,
 one that captures the command under test as an abort point; elsewhere, look for `grep`,
 `diff` or `cmp` inside it.
 
-### 8. Chained Commands Inside a Capture
-
-In `RUN=$(cmd1 && cmd2 && cmd3)`, every command's stdout lands in `RUN`, not only the last one's. A command that prints a URL or status line first (such as `gh workflow run`) corrupts the value, and a watcher that hides errors with `2>/dev/null` then loops without ever finishing.
-
-```bash
-# DANGEROUS: `gh workflow run` prints a line first, so RUN is not just the id
-RUN=$(gh workflow run ci.yml && gh run list --limit 1 --json databaseId --jq '.[0].databaseId')
-
-# SAFE: send the earlier command's output away, or assign in a separate statement
-gh workflow run ci.yml >/dev/null
-RUN=$(gh run list --limit 1 --json databaseId --jq '.[0].databaseId')
-```
-
-Search for: `$(` substitutions that contain `&&` or `;`.
-
 ## How to Use This Skill
 
 1. Find all shell scripts: `find . -name '*.sh' -type f`
@@ -141,4 +126,3 @@ Search for: `$(` substitutions that contain `&&` or `;`.
 4. For each tool beyond bash and coreutils, confirm the workflow installs it or the script guards with `command -v`
 5. For each script that exits 0 on "empty results," verify the discovery command errors are caught
 6. Run scripts locally to validate they pass before pushing; for a test harness, also make one test fail and one command under test crash and confirm the summary still prints
-7. For each `$(...)` that chains commands with `&&` or `;`, confirm only the last command prints to stdout

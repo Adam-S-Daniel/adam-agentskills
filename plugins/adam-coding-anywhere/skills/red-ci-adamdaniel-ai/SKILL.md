@@ -35,11 +35,3 @@ never appeared at all.
   parsed conclusions, naming any check that is still pending.
 - A mixed PR (code plus ignored paths) can show a green stub for a heavy
   check; wait for the real run before calling it passing.
-
-## 4. Visual regression after a change the owner directed
-
-When the owner has directed a UI or content change and visual regression
-reports diffs plainly caused by it, update the baselines in the same PR, as a
-separate commit and only for the affected projects, without asking again. If
-the diffs reach unrelated elements, stop and ask. This does not cover flaky
-diffs, unrelated PRs or refreshing baselines as a side task.

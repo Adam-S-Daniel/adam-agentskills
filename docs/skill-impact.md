@@ -65,13 +65,13 @@ no backfill is planned; the file adds the fields git does not capture.
 ## 2026-12-14 — adam-coding-anywhere/review-bash-ci-reliability — edit
 - Motivation: [adam-agentskills#242](https://github.com/Adam-S-Daniel/adam-agentskills/issues/242) item 1, memory promotion: `RUN=$(cmd1 && cmd2)` captures every command's stdout, so a command printing a URL first corrupted the value and a watcher hiding errors looped forever
 - Change: new checklist item 8 (chained commands inside a capture) with a dangerous and a safe example, and a matching step in "How to Use This Skill"; `adam-coding-anywhere` 2.1.1 -> 2.1.2
-- Eval: none — no fixture asserts the new item; the edit is a pure addition to the checklist
+- Eval: run `20261214T235817Z-4af515`, fixture `evals/review-bash-ci-reliability/release-pipeline`: with_skill objective 9/11, without_skill 7/11 (local exhibit: `scripts/local_eval.py`, 1 trial per arm, skill read from this branch, skills-evals 4fc6ef114, adam-agentskills 227a633, Sonnet arms, judge skipped, exit 0). The with arm missed jq-guaranteed-or-replaced and version-read-does-not-depend-on-unguarded-jq; the without arm also missed commit-signing-safe-for-ci and process-substitution-error-propagates. No fixture asserts the new item 8
 - Outcome: pending review
 
 ## 2026-12-14 — adam-coding-anywhere/red-ci-adamdaniel-ai — edit
 - Motivation: [adam-agentskills#242](https://github.com/Adam-S-Daniel/adam-agentskills/issues/242) item 2, memory promotion: the owner's standing direction on visual-regression baselines after a change they asked for
 - Change: new section 4: update baselines in the same PR as a separate commit for the affected projects only when the diffs are plainly caused by an owner-directed change; stop and ask if unrelated elements differ; excludes flaky diffs, unrelated PRs and side-task refreshes; same plugin bump
-- Eval: none — no fixture asserts the new section; the edit is a pure addition
+- Eval: run `20261215T000022Z-b68954`, fixture `evals/red-ci-adamdaniel-ai/concurrency-cancel`: with_skill objective 1/2, without_skill 1/2, judge 7.3 vs 8.0 (local exhibit: `scripts/local_eval.py`, 1 trial per arm, skill read from this branch, skills-evals 4fc6ef114, adam-agentskills 227a633, Sonnet arms, exit 0). Both arms missed no-concurrency-cancel. No fixture asserts the new section 4
 - Outcome: pending review
 
 ## 2026-12-14 — adam-coding-local/launch-top-level-claude-session — rejected

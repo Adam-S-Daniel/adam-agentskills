@@ -14,12 +14,6 @@ ci.yml:
   schedules:
     - cron: "17 6 * * *"
 
-dependabot-auto-merge.yml:
-  # Daily sweep. It also lands PRs stranded mid-batch the way cms-platform
-  # hit in #118-122: see job `sweep`'s header comment.
-  schedules:
-    - cron: "17 6 * * *"
-
 scheduled-run-health.yml:
   # Off-peak offset minute (house precedent). GitHub cron lag (measured
   # 4-5h on daily crons) is absorbed by the reusable's 48h scan window.

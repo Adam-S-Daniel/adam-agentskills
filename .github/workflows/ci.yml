@@ -13,15 +13,6 @@ on:
             auto_merge_enabled, auto_merge_disabled]
   push:
     branches: [main]
-  # Only skills-conformance benefits from a schedule. It clones the DEFAULT
-  # BRANCHES of two other repos and audits them, so its verdict can go red with
-  # no commit in this repo at all, and nothing else would ever notice. The other
-  # four jobs read only this repo's own contents, so a scheduled run of them
-  # could not tell anyone anything a push already did — they are gated off
-  # `schedule` below. :17 rather than :00 because GitHub queues the whole
-  # platform's cron on the hour and delays it.
-  schedule:
-    - cron: '17 6 * * *'
   # The schedule above is the only trigger for `skills-conformance`, and until
   # this line there was no way to fire it by hand: every fix to a job nobody
   # can start waits for the next cron before anyone learns whether it worked,
@@ -57,7 +48,7 @@ permissions:
 
 jobs:
   plugin-validate:
-    if: github.event_name != 'schedule'
+    if: (github.event_name != 'schedule' && github.actor != 'asd-fleet-workflow-scheduler[bot]')
     runs-on: ubuntu-latest
     # The CLI floats to npm `latest`; a release that hangs must not hold a
     # runner for GitHub's 6-hour default.
@@ -162,7 +153,7 @@ jobs:
         run: claude plugin validate . --strict
 
   consistency:
-    if: github.event_name != 'schedule'
+    if: (github.event_name != 'schedule' && github.actor != 'asd-fleet-workflow-scheduler[bot]')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
@@ -342,7 +333,7 @@ jobs:
       # the run: body, where it would be echoed into a public log and evaluated
       # as shell.
       - name: File a tracking issue when the scheduled census fails
-        if: failure() && github.event_name == 'schedule'
+        if: failure() && (github.event_name == 'schedule' || github.actor == 'asd-fleet-workflow-scheduler[bot]')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ISSUE_TITLE: Scheduled skills census is failing
@@ -371,7 +362,7 @@ jobs:
           fi
 
   pytest:
-    if: github.event_name != 'schedule'
+    if: (github.event_name != 'schedule' && github.actor != 'asd-fleet-workflow-scheduler[bot]')
     runs-on: ubuntu-latest
     # pull-requests: read for the eval-protection step at the end, which reads
     # the PR's body and file list fresh from the API.
@@ -773,7 +764,7 @@ jobs:
   # finish, so one red leg does not hide what the others would have found.
   # The matrix list and PYTEST_SHARD_TOTAL must agree; a test pins that.
   pytest-windows-shard:
-    if: github.event_name != 'schedule'
+    if: (github.event_name != 'schedule' && github.actor != 'asd-fleet-workflow-scheduler[bot]')
     runs-on: windows-latest
     strategy:
       fail-fast: false
@@ -894,7 +885,7 @@ jobs:
   # shape and runs the step against every result a leg can have.
   pytest-windows:
     needs: [pytest-windows-shard]
-    if: always() && github.event_name != 'schedule'
+    if: always() && (github.event_name != 'schedule' && github.actor != 'asd-fleet-workflow-scheduler[bot]')
     runs-on: ubuntu-latest
     permissions: {}
     steps:
@@ -911,7 +902,7 @@ jobs:
           fi
 
   shellcheck:
-    if: github.event_name != 'schedule'
+    if: (github.event_name != 'schedule' && github.actor != 'asd-fleet-workflow-scheduler[bot]')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1

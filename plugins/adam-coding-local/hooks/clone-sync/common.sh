@@ -47,3 +47,4 @@ hook_dir_fallback() {
     printf '%s\n' "$PWD"
   fi
 }
+# TEMPORARY probe line for #232 B5 (second probe): never merged.

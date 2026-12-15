@@ -62,6 +62,18 @@ no backfill is planned; the file adds the fields git does not capture.
 
 ---
 
+## 2026-12-14 — adam-coding-anywhere/review-bash-ci-reliability — rejected
+- Motivation: [adam-agentskills#242](https://github.com/Adam-S-Daniel/adam-agentskills/issues/242) item 1, memory promotion: `RUN=$(cmd1 && cmd2)` captures every command's stdout, so a command printing a URL first corrupted the value and a watcher hiding errors looped forever
+- Change: proposed checklist item 8 (chained commands inside a capture) and a matching "How to Use This Skill" step; plugin 2.1.1 -> 2.1.2 (PR #248, first head 5a11425)
+- Eval: run `20261214T235817Z-4af515`, fixture `evals/review-bash-ci-reliability/release-pipeline`: with_skill objective 9/11, without_skill 7/11 (local exhibit, 1 trial per arm, Sonnet arms, judge skipped). No fixture asserts the new item
+- Outcome: rejected 2026-12-15 by Adam's order for where a fact goes (_agent-guidance#791). The skill is eval-protected and new guidance is not a correctness fix; no commit can show the problem, no unprotected skill covers it, and the fitting base.md section is protected too. Sent to the improve lane with a fixture idea: [skills-evals#1404](https://github.com/Adam-S-Daniel/skills-evals/issues/1404)
+
+## 2026-12-14 — adam-coding-anywhere/red-ci-adamdaniel-ai — rejected
+- Motivation: [adam-agentskills#242](https://github.com/Adam-S-Daniel/adam-agentskills/issues/242) item 2, memory promotion: the owner's standing direction on visual-regression baselines after a change they asked for
+- Change: proposed section 4: update baselines in the same PR, as a separate commit for the affected projects only, when the diffs are plainly caused by an owner-directed change; stop and ask if unrelated elements differ; same plugin bump (PR #248)
+- Eval: run `20261215T000022Z-b68954`, fixture `evals/red-ci-adamdaniel-ai/concurrency-cancel`: with_skill objective 1/2, without_skill 1/2, judge 7.3 vs 8.0 on a 0-10 scale (local exhibit, 1 trial per arm, Sonnet arms). No fixture asserts the new section
+- Outcome: rejected 2026-12-15 by Adam's order for where a fact goes (_agent-guidance#791). The skill is eval-protected and new guidance is not a correctness fix; no commit can show that the owner directed a change, no unprotected skill covers cms-site CI, and the nearest base.md section is protected. Sent to the improve lane with a fixture idea: [skills-evals#1405](https://github.com/Adam-S-Daniel/skills-evals/issues/1405)
+
 ## 2026-12-14 — adam-coding-local/launch-top-level-claude-session — rejected
 - Motivation: a CI handoff session in _agent-guidance (issues #754, #757, #759) had every check green and was refused the merge of its own pull requests until Adam approved in the chat; with no person in the room, a session's permission check will not let it merge its own work
 - Change: proposed a paragraph telling the agent writing a handoff to state, in the owner's words, who may merge (which pull requests, which method, on what condition), and without it to leave pull requests green and report them ready; plugin 2.4.2 -> 2.4.3 (PR #236)

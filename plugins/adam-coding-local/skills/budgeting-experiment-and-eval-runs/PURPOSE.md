@@ -138,3 +138,17 @@ The issue suggests moving this part to a plugin hosted sessions load, since
 subagent batches run there too. A move between plugins is a one-way door
 (docs/one-way-doors.md, item 3), so it is left for a separate, reviewed
 change.
+
+## Later stages and spawned sessions (2026-12-15)
+
+From the owner's fleet CI and routines speed-up run on 2026-12-14:
+
+- **A later stage on the same model never ran.** 16 analysis pipelines on one
+  model used up that model's weekly limit at about 11:35 AM ET, and the
+  review pass planned after them on the same model posted nothing. The
+  number 16 is that run's count, a record of what happened, not a threshold.
+- **Spawned cloud sessions could not merge.** 17 cloud sessions started by
+  an orchestrator session could not merge on its instructions: their
+  permission check wanted the owner's own request, made in that session, and
+  refused one relayed from another session. The work finished once the owner
+  approved merges session by session, so a handoff should plan for that.

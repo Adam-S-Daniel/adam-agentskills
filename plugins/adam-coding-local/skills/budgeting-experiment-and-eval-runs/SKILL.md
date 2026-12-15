@@ -154,7 +154,15 @@ A batch of subagents is a batch: budget, pilot and report it as above.
   batch.
 - **Each model can have its own weekly limit.** Using one up stops every call
   on that model across the account, an eval judge included, until the reset.
-  Check that model's room before a batch on it.
+  Check that model's room before a batch on it. A fan-out can use it up
+  before a later stage on the same model runs: 16 pipelines spent one model's
+  week and the review pass planned after them never started. Put the later
+  stage on another model, or hold back its share before the fan-out starts.
+- **A cloud session another session started cannot merge on relayed
+  instructions.** Its permission check wants the owner's own request, made
+  in that session. A handoff prompt for finishing sessions ends each one at
+  "green and waiting on the owner"; the orchestrator keeps one list of those
+  for the owner, with a link to each session, and never relays approval.
 - **More effort is not more yield.** Pilot each effort level before scaling
   one.
 

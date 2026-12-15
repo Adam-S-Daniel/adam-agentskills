@@ -381,9 +381,10 @@ write is the delivery channel for ephemeral surfaces. What works where:
   plugins in a person's own `enabledPlugins` that were not on the computer yet
   now load: still true. A fresh cloud session on a scratch repo that commits
   both keys had an empty `installed_plugins.json`, no `known_marketplaces.json`
-  and none of the plugin's skills. The same keys in user settings do install,
-  in the background, but the plugin's skills load only from the next start,
-  which an ephemeral cloud container never reaches
+  and none of the plugin's skills. In headless runs with the same keys in
+  user settings, the plugin usually installed in the background, but its
+  skills loaded only from the next start, which an ephemeral cloud container
+  would not reach
   ([#251](https://github.com/Adam-S-Daniel/adam-agentskills/issues/251)).
 - **The bootstrap hook** — [`.claude/hooks/skills-bootstrap.sh`](.claude/hooks/skills-bootstrap.sh),
   armed as a `SessionStart` hook in `.claude/settings.json`. It fetches the

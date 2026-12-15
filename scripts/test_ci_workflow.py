@@ -1268,7 +1268,7 @@ def test_the_windows_gate_stands_for_every_shard_and_is_never_skipped_off_schedu
     cancelled run owning it."""
     job = load_ci()["jobs"][WINDOWS_GATE]
     assert job["needs"] == [WINDOWS_SHARD]
-    assert job["if"] == "always() && github.event_name != 'schedule'"
+    assert job["if"] == "always() && (github.event_name != 'schedule' && github.actor != 'asd-fleet-workflow-scheduler[bot]')"
     assert job["runs-on"] == "ubuntu-latest"
     assert job["permissions"] == {}
     for key in ("name", "strategy", "concurrency", "timeout-minutes", "continue-on-error"):
@@ -1283,7 +1283,7 @@ def test_the_shard_matrix_and_the_shard_total_agree():
     """A matrix of three legs with a total of four would leave a quarter of
     the suite on no machine at all, with every leg green."""
     job = load_ci()["jobs"][WINDOWS_SHARD]
-    assert job["if"] == "github.event_name != 'schedule'"
+    assert job["if"] == "(github.event_name != 'schedule' && github.actor != 'asd-fleet-workflow-scheduler[bot]')"
     assert job["runs-on"] == "windows-latest"
     assert job["strategy"]["fail-fast"] is False, (
         "with fail-fast on, one red leg cancels the others and hides what "

@@ -62,6 +62,12 @@ no backfill is planned; the file adds the fields git does not capture.
 
 ---
 
+## 2026-12-15 — adam-coding-local/budgeting-experiment-and-eval-runs — edit
+- Motivation: the 2026-12-14 fleet CI and routines speed-up run: a fan-out of 16 pipelines used up one model's weekly limit before the review stage planned on that model ran, and 17 cloud sessions started by an orchestrator session could not merge, because their permission check wanted the owner's own request
+- Change: the "A batch of subagents" section's weekly-limit bullet now says to put a later stage on another model or hold back its share; a new bullet says a spawned cloud session merges only on the owner's own request, so handoffs end at "green and waiting on the owner"; plugin 2.4.2 -> 2.4.3
+- Eval: exempt (`adam-coding-local`, machine-bound: it needs the owner's collector folder); its trigger queries in skills-evals are unchanged
+- Outcome: pending review
+
 ## 2026-12-14 — adam-coding-anywhere/review-bash-ci-reliability — rejected
 - Motivation: [adam-agentskills#242](https://github.com/Adam-S-Daniel/adam-agentskills/issues/242) item 1, memory promotion: `RUN=$(cmd1 && cmd2)` captures every command's stdout, so a command printing a URL first corrupted the value and a watcher hiding errors looped forever
 - Change: proposed checklist item 8 (chained commands inside a capture) and a matching "How to Use This Skill" step; plugin 2.1.1 -> 2.1.2 (PR #248, first head 5a11425)

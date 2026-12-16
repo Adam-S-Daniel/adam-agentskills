@@ -40,8 +40,8 @@ description: Rules for a claude.ai scheduled task (routine) and a Claude cloud e
   session with it." Put later measurement in a scheduled task that starts a
   fresh session, not a `send_later` check-in in the same session, and have
   owner decisions summarized for the owner to answer in a fresh session.
-  Every call re-reads the whole context: on 2026-12-14, 18 cloud sessions
-  that one session started ran to 777k each ($668 API-equivalent).
+  Every call re-reads the whole context, and a cloud `opus` session
+  compacts only near 200k, so an open-ended job grows its cost every wake.
 - **No secrets in a cloud environment's variables.** Every session in the
   environment, and everything it runs, can read them. Use a proxy-signed
   network secret, or make the call from a GitHub Actions workflow with an

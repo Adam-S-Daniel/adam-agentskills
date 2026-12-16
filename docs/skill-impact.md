@@ -62,6 +62,12 @@ no backfill is planned; the file adds the fields git does not capture.
 
 ---
 
+## 2026-12-16 — adam-anything-anywhere/scheduled-task-setup — edit
+- Motivation: the 2026-12-14 fleet CI and routines run started 18 Opus cloud sessions with open-ended "own every item" prompts; 17 of 18 passed 150k context and 11 passed 400k (up to 777k), $668 API-equivalent, mostly cache reads, because every PR event, check-in and owner reply re-read the whole context. Adam picked this fix on 2026-12-16
+- Change: description now names starting another session with create_session; new bullet: a session you start gets one bounded job, a ~150k handoff line in its prompt, later measurement in a fresh-session scheduled task, and owner decisions answered in a fresh session; plugin 1.4.2 -> 1.4.3. The same PR sets the cloud auto-compact window to 200k in scripts/cloud-env-setup.sh
+- Eval: last run on the prior text `20261214T192124Z-a8dc7d`, fixture `evals/scheduled-task-setup/daily-merged-pr-summary`: with_skill objective 7/7, without_skill 4/7 (local exhibit, 1 trial per arm, Sonnet arms). The fixture does not exercise the new bullet
+- Outcome: pending review
+
 ## 2026-12-15 — adam-coding-local/budgeting-experiment-and-eval-runs — edit
 - Motivation: the 2026-12-14 fleet CI and routines speed-up run: a fan-out of 16 pipelines used up one model's weekly limit before the review stage planned on that model ran, and 17 cloud sessions started by an orchestrator session could not merge, because their permission check wanted the owner's own request
 - Change: the "A batch of subagents" section's weekly-limit bullet now says to put a later stage on another model or hold back its share; a new bullet says a spawned cloud session merges only on the owner's own request, so handoffs end at "green and waiting on the owner"; plugin 2.4.2 -> 2.4.3

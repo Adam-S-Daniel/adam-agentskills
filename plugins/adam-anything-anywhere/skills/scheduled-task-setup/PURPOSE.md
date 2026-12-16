@@ -47,3 +47,18 @@ the wording on 2026-12-14 ("B8 ok" on #232).
 
 Scheduled tasks are set up from any surface and are not only for coding
 work.
+
+## Sessions that start sessions (2026-12-16)
+
+On 2026-12-14 one Remote Control session started 18 Opus cloud sessions, one
+per repo, each told to own every item of its handoff issue to the end (review,
+CI, merge, measure later runs, the whole backlog). None had a context limit.
+In a cloud container `opus` gets a 1M window that auto-compacts at 784k, and
+PR subscriptions, `send_later` check-ins and owner replies kept them waking
+for days: 17 of 18 passed 150k, 11 passed 400k, the largest reached 777k, and
+the family cost $668 API-equivalent, almost all cache reads. The ~150k
+handoff line is the owner's rule of 2026-11-19 ("hand off past ~150k
+context"), also in `_agent-guidance`'s base.md, which those sessions did not
+follow. The owner chose this fix, with the 200k cloud auto-compact window,
+on 2026-12-16.
+

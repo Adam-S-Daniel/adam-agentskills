@@ -13934,6 +13934,14 @@ def test_setup_script_doubles_the_skill_listing_budget():
     assert _documented_settings()["skillListingBudgetFraction"] == 0.02
 
 
+def test_setup_script_compacts_cloud_sessions_at_200k():
+    # Cloud `opus` sessions get a 1M window that auto-compacts only at 784k;
+    # the fleet hands off past ~150k, so compaction must start near there.
+    env = _documented_settings()["env"]
+    assert env == {"CLAUDE_CODE_AUTO_COMPACT_WINDOW": "200000"}
+    assert 100000 <= int(env["CLAUDE_CODE_AUTO_COMPACT_WINDOW"]) <= 250000
+
+
 def _owner_block(hook_dir: Path = None) -> str:
     document = _cloud_env_setup_text()
     begin = "# ---- BEGIN owner block"

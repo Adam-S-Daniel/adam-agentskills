@@ -62,6 +62,18 @@ no backfill is planned; the file adds the fields git does not capture.
 
 ---
 
+## 2026-12-18 — adam-anything-anywhere/scheduled-task-setup — edit
+- Motivation: real cases, owner approved: a fresh-thread task refuses edits and added-text fires, and the skill's "edit in place" gave no way out ([skills-evals#1138](https://github.com/Adam-S-Daniel/skills-evals/issues/1138)); a task left on "Default" ([acsi-kit#41](https://github.com/Adam-S-Daniel/acsi-kit/issues/41)); a task posting into a project thread ran on the thread's model ([skills-evals#1374](https://github.com/Adam-S-Daniel/skills-evals/issues/1374))
+- Change: the edit-in-place bullet says what to do when a fresh-thread task refuses (fire with no text, spec file, recreate from the repo's setup, no retry); the model bullet adds a check of the first run's session; plugin 1.4.2 -> 1.4.3
+- Eval: run `20261214T190531Z` (fixture `daily-merged-pr-summary`, with_skill 7/7, without_skill 3/7, 1 trial per arm, Sonnet) is the latest on the previous text and does not cover this change; new real-work fixtures in skills-evals will measure it
+- Outcome: pending review
+
+## 2026-12-18 — adam-coding-anywhere/workflow-path-audit — edit
+- Motivation: real cases, owner approved: the example gate's `git diff --name-only` follows renames, non-ASCII paths print quoted, and a `grep` error took the "nothing matched" branch; a removed trigger broke tests that read the `on:` block ([skills-evals PR 1388](https://github.com/Adam-S-Daniel/skills-evals/pull/1388))
+- Change: the gate uses `--no-renames` and `core.quotepath=off` and reaches `run=false` only when `grep` exits 1 (any other exit runs in full); Step 4 says to update tests and scripts that read a changed trigger in the same change; plugin 2.1.1 -> 2.1.2
+- Eval: run `20261215T215906Z-8a66fa` (fixture `companion-skip-pair`, with_skill 24/24, without_skill 18/24, 3 trials per arm, Sonnet) is the latest on the previous text and does not cover this change; new real-work fixtures in skills-evals will measure it
+- Outcome: pending review
+
 ## 2026-12-15 — adam-coding-local/budgeting-experiment-and-eval-runs — edit
 - Motivation: the 2026-12-14 fleet CI and routines speed-up run: a fan-out of 16 pipelines used up one model's weekly limit before the review stage planned on that model ran, and 17 cloud sessions started by an orchestrator session could not merge, because their permission check wanted the owner's own request
 - Change: the "A batch of subagents" section's weekly-limit bullet now says to put a later stage on another model or hold back its share; a new bullet says a spawned cloud session merges only on the owner's own request, so handoffs end at "green and waiting on the owner"; plugin 2.4.2 -> 2.4.3

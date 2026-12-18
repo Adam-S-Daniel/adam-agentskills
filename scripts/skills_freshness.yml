@@ -71,8 +71,11 @@ waivers:
     cite: "e2e/my-feature.spec.js"
     reason: "an example name for a spec the reader creates"
   - skill: cms-platform/browser-testing
-    cite: "prod-missing.json"
+    cite: "prod-missing.txt"
     reason: "an artifact the regression-video spec writes at run time"
+  - skill: cms-platform/admin-config-render
+    cite: "admin/cms-globals.js"
+    reason: "written at build into the rendered admin directory by both renderers; never committed"
   - skill: cms-platform/browser-testing
     cite: "admin/config.yml"
     reason: "rendered at build from the theme's config.base.yml; a consumer commits no admin/config.yml"

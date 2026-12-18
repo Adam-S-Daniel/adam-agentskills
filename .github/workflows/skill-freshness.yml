@@ -14,9 +14,6 @@ name: Skill freshness
 # overlapping only means two reads of the same public repos.
 
 on:
-  schedule:
-    # Off the hour, where GitHub queues the platform's cron.
-    - cron: '41 7 * * *'
   workflow_dispatch:
 
 permissions:

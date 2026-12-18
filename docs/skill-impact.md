@@ -62,6 +62,61 @@ no backfill is planned; the file adds the fields git does not capture.
 
 ---
 
+## 2026-12-18 — adam-coding-anywhere/workflow-path-audit — edit
+- Motivation: an audit of real cases, asked for by the owner on 2026-12-18: the always-run + early-skip example could report a required check green without running it. Moving a file out of a salient directory, a non-ASCII path, and a failing `grep` each read as "not salient". Correction class `safety-gap` (eval-protected skill); fleet copies were fixed earlier (cms-platform `2d1beb6f` and `a645029b`, this repo's `19bec1d`)
+- Change: the example diffs with `--no-renames -z`, and only a `grep` exit of 1 skips (any other failure runs in full); new `scripts/test_workflow_path_audit_example.py` runs the step from SKILL.md (3 of its 10 cases fail on the old text); plugin 2.1.1 -> 2.1.2
+- Eval: run `20261218T185347Z-0d9bb7`, fixture `required-gate-salience`: with_skill objective 12/12, without_skill 12/12 (local exhibit: `scripts/local_eval.py`, 1 trial per arm, skill read from this branch, Sonnet arms, judge skipped). No fixture asserts the three holes; the new test does
+- Outcome: pending review
+
+## 2026-12-18 — adam-anything-anywhere/scheduled-task-setup — edit
+- Motivation: the same audit: "edit in place" met a tool that refuses edits to a task that starts a fresh thread per run (20 refused calls in 16 sessions), a task set to one model ran on its project thread's model ([skills-evals#1374](https://github.com/Adam-S-Daniel/skills-evals/issues/1374)), and a fixer's 9 refused fires hid in green workflow runs ([skills-evals#1038](https://github.com/Adam-S-Daniel/skills-evals/issues/1038))
+- Change: a new rule for tasks that cannot be edited (fire with no text, change the spec file, else give the owner the setup to paste); check the first run's session model; check that a fired session started; plugin 1.4.2 -> 1.4.3
+- Eval: runs `20261218T185216Z-87e7a1` and `20261218T185448Z-1f850c`, fixture `daily-merged-pr-summary`: with_skill objective 25/28 over 4 trials (6/7, then 19/21), without_skill 2/7 (1 trial); the old text the same day, run `20261218T185739Z-0c0e4f`: with_skill 26/28 over 4 trials. No difference beyond trial noise: each miss is one trial of a different check (local exhibit, Sonnet arms, judge skipped). The fixture does not exercise the new rules
+- Outcome: pending review
+
+## 2026-12-15 — adam-coding-local/budgeting-experiment-and-eval-runs — edit
+- Motivation: the 2026-12-14 fleet CI and routines speed-up run: a fan-out of 16 pipelines used up one model's weekly limit before the review stage planned on that model ran, and 17 cloud sessions started by an orchestrator session could not merge, because their permission check wanted the owner's own request
+- Change: the "A batch of subagents" section's weekly-limit bullet now says to put a later stage on another model or hold back its share; a new bullet says a spawned cloud session merges only on the owner's own request, so handoffs end at "green and waiting on the owner"; plugin 2.4.2 -> 2.4.3
+- Eval: exempt (`adam-coding-local`, machine-bound: it needs the owner's collector folder); its trigger queries in skills-evals are unchanged
+- Outcome: pending review
+
+## 2026-12-14 — adam-coding-anywhere/review-bash-ci-reliability — rejected
+- Motivation: [adam-agentskills#242](https://github.com/Adam-S-Daniel/adam-agentskills/issues/242) item 1, memory promotion: `RUN=$(cmd1 && cmd2)` captures every command's stdout, so a command printing a URL first corrupted the value and a watcher hiding errors looped forever
+- Change: proposed checklist item 8 (chained commands inside a capture) and a matching "How to Use This Skill" step; plugin 2.1.1 -> 2.1.2 (PR #248, first head 5a11425)
+- Eval: run `20261214T235817Z-4af515`, fixture `evals/review-bash-ci-reliability/release-pipeline`: with_skill objective 9/11, without_skill 7/11 (local exhibit, 1 trial per arm, Sonnet arms, judge skipped). No fixture asserts the new item
+- Outcome: rejected 2026-12-15 by Adam's order for where a fact goes (_agent-guidance#791). The skill is eval-protected and new guidance is not a correctness fix; no commit can show the problem, no unprotected skill covers it, and the fitting base.md section is protected too. Sent to the improve lane with a fixture idea: [skills-evals#1404](https://github.com/Adam-S-Daniel/skills-evals/issues/1404)
+
+## 2026-12-14 — adam-coding-anywhere/red-ci-adamdaniel-ai — rejected
+- Motivation: [adam-agentskills#242](https://github.com/Adam-S-Daniel/adam-agentskills/issues/242) item 2, memory promotion: the owner's standing direction on visual-regression baselines after a change they asked for
+- Change: proposed section 4: update baselines in the same PR, as a separate commit for the affected projects only, when the diffs are plainly caused by an owner-directed change; stop and ask if unrelated elements differ; same plugin bump (PR #248)
+- Eval: run `20261215T000022Z-b68954`, fixture `evals/red-ci-adamdaniel-ai/concurrency-cancel`: with_skill objective 1/2, without_skill 1/2, judge 7.3 vs 8.0 on a 0-10 scale (local exhibit, 1 trial per arm, Sonnet arms). No fixture asserts the new section
+- Outcome: rejected 2026-12-15 by Adam's order for where a fact goes (_agent-guidance#791). The skill is eval-protected and new guidance is not a correctness fix; no commit can show that the owner directed a change, no unprotected skill covers cms-site CI, and the nearest base.md section is protected. Sent to the improve lane with a fixture idea: [skills-evals#1405](https://github.com/Adam-S-Daniel/skills-evals/issues/1405)
+
+## 2026-12-14 — adam-coding-local/launch-top-level-claude-session — rejected
+- Motivation: a CI handoff session in _agent-guidance (issues #754, #757, #759) had every check green and was refused the merge of its own pull requests until Adam approved in the chat; with no person in the room, a session's permission check will not let it merge its own work
+- Change: proposed a paragraph telling the agent writing a handoff to state, in the owner's words, who may merge (which pull requests, which method, on what condition), and without it to leave pull requests green and report them ready; plugin 2.4.2 -> 2.4.3 (PR #236)
+- Eval: routine run `20261214T190546Z-82c124`, fixture `long-handoff-prompt-file`: with_skill objective 7/7, without_skill 3/7 (1 trial per arm; the routine reads main, so a baseline; no fixture asserts the paragraph)
+- Outcome: rejected 2026-12-14 by Adam. The rule lives in _agent-guidance's `docs/handoffs/README.md`, where handoffs are written, and a copy here could drift from it. This skill covers starting a session on the owner's machine, not what a handoff says, and cloud handoffs never pass through it. The skill is eval-protected, and new guidance is not a correctness fix: a session that stops and asks is the safe outcome, not a `safety-gap`. Reopen only with evidence that a session launched through this skill stalled for want of merge authority while the README rule was in place, as a fixture that asserts it
+
+## 2026-12-14 — adam-anything-anywhere/scheduled-task-setup — edit
+- Motivation: [adam-agentskills#232](https://github.com/Adam-S-Daniel/adam-agentskills/issues/232) item B8, from the session working on routine prompts: a task that merges pull requests in the repo holding its own spec could widen its own grants by editing that spec; the owner approved the wording on 2026-12-14
+- Change: new rule that such a task keeps every grant and limit in its prompt, says the spec cannot grant more, and never changes its own spec in a pull request it merges; plugin 1.4.1 -> 1.4.2
+- Eval: baseline on main before the edit: run `49367715589` (skills-evals eval.yml, fixture `evals/scheduled-task-setup/daily-merged-pr-summary`, 1 trial per arm, Sonnet arms): with_skill objective 7/7, without_skill 3/7, judge skipped as objective-decided. The fixture does not exercise the new rule; the eval lane takes no candidate branch
+- Outcome: pending review
+
+## 2026-12-14 — adam-anything-anywhere/scheduled-task-setup — edit
+- Motivation: correcting entry: the 2026-12-09 edit entry (PR #227) merged with its Eval line still pending
+- Change: none; records the eval of the text PR #227 merged
+- Eval: run `20261214T192124Z-a8dc7d`, fixture `evals/scheduled-task-setup/daily-merged-pr-summary`: with_skill objective 7/7, without_skill 4/7 (local exhibit: `scripts/local_eval.py`, 1 trial per arm, skills-evals f54ab40, adam-agentskills 18c8f9c, Sonnet arms, judge skipped, exit 0). The without arm missed date-from-date-u, prompt-points-at-spec-on-origin-main and model-named. The 2026-12-09 attempt (`20261209T221221Z-5ac3c1`) scored nothing: an account budget stop, and a harness bug fixed in skills-evals#1324
+- Outcome: merged 2026-12-10 (PR #227)
+
+## 2026-12-14 — adam-coding-anywhere/workflow-path-audit — edit
+
+- Motivation: [adam-agentskills#232](https://github.com/Adam-S-Daniel/adam-agentskills/issues/232) item B7, found in [wsl-automation#158](https://github.com/Adam-S-Daniel/wsl-automation/issues/158): the always-run + early-skip example handled only `pull_request` and `workflow_dispatch`. On a `push` its `git diff` got two empty shas, exited 128 and failed the job; repositories that patched around it ran their full suite on every push to `main`.
+- Change: the example also triggers on `push`, diffs `github.event.before`..`github.sha` there, and runs in full on an empty or all-zero base or a failed diff; `adam-coding-anywhere` 2.1.0 -> 2.1.1.
+- Eval: baseline on main before the edit: routine run `20261214T092212Z-95d83f` (companion-skip-pair: with 8/8, without 5/8, twice); the new example's step body was run from SKILL.md against a fixture repository in 9 event cases, all as intended. No fixture asserts the push branch.
+- Outcome: pending review.
+
 ## 2026-12-09 — adam-anything-anywhere/scheduled-task-setup — edit
 - Motivation: the owner decided on 2026-12-09 (loop sweep rows 1, 3-6, 11) that agents create, delete and attach repos to scheduled tasks themselves; the skill still said the owner pastes the setup (_agent-guidance ADR 0053)
 - Change: agents create, change, delete and attach repos to tasks from the setup in the repo, paste only when the tools refuse; edit in place rather than delete (a delete takes the task's sessions); price a new task against its cap; read the model back after creating; plugin 1.4.0 -> 1.4.1

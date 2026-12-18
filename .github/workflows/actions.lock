@@ -11,6 +11,9 @@ workflows:
         - 'actions/setup-python@v7.1.0'
         - 'adam-s-daniel/verify-actions-lock@v1.3.0'
     '.github/workflows/dependabot-auto-merge.yml': []
+    '.github/workflows/plugin-runtime-review-cleanup.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'actions/setup-python@v7.1.0'
     '.github/workflows/plugin-runtime-review.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-python@v7.1.0'

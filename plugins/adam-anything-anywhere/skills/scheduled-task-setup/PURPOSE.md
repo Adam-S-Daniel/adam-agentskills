@@ -32,6 +32,32 @@ lessons applying beyond one project go into skills.
 - **A delete takes the task's sessions with it** (the `delete_trigger` tool's
   own contract), so an in-place edit keeps history a recreate loses.
 
+## Spec-merging tasks (2026-12-14)
+
+The rule that a task which may merge pull requests in the repo holding its
+own spec keeps every grant and limit in its prompt came from the session
+working on routine prompts on 2026-12-14, relayed as item B8 of
+adam-agentskills#232. The case: such a task reads its spec from `origin/main`,
+so a pull request it opens and merges can rewrite the spec it obeys next run,
+widening its own writes with nobody reading the change. Keeping the grants in
+the prompt, which only the owner edits, closes that loop. The owner approved
+the wording on 2026-12-14 ("B8 ok" on #232).
+
+## What the tools refuse, and what a green run hides (2026-12-18)
+
+Three gaps found by an audit of real sessions since September:
+
+- **"Edit in place" met a tool that refuses it.** For a task that starts a
+  fresh thread per run, an edit, or a fire with added text, is refused with
+  advice to delete and recreate. 20 such calls in 16 sessions were refused
+  between 2026-10-28 and 2026-11-23, each session learning it again. On
+  2026-12-14 the owner pasting the new prompt worked, and kept the history
+  (skills-evals#1374).
+- **A read-back of the task missed its real model.** A task set to Sonnet ran
+  on its project thread's Opus (skills-evals#1374).
+- **A fixer never ran for a month.** 9 of 9 fires were refused, each inside a
+  green workflow run (skills-evals#1038).
+
 ## Why `adam-anything-anywhere`
 
 Scheduled tasks are set up from any surface and are not only for coding

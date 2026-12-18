@@ -1649,3 +1649,145 @@ def test_a_block_line_after_a_comment_on_the_same_line_counts():
     url, blocked = owd.review_line("Adversarial-review: pass https://github.com/x/y\n\n"
                                    "<!-- note --> Adversarial-review: block https://github.com/x/z\n")
     assert url and blocked
+
+
+# --------------------------------------------------------------------------
+# the per-revision tree cache (issue 232, item B4)
+# --------------------------------------------------------------------------
+
+def _cache_fixture(tmp_path: Path):
+    repo = make_repo(tmp_path)
+    _write(repo / "plugins" / PLUGIN / "skills" / SKILL / "run.sh", "#!/bin/sh\n")
+    _git(repo, "add", "-A")
+    _git(repo, "update-index", "--chmod=+x", f"plugins/{PLUGIN}/skills/{SKILL}/run.sh")
+    _write(repo / "docs" / "naïve name.md", "x\n")
+    _git(repo, "add", "-A")
+    link = _git(repo, "hash-object", "-w", "--stdin")  # empty blob as link target
+    _git(repo, "update-index", "--add", "--cacheinfo", f"120000,{link},docs/link")
+    _git(repo, "update-index", "--add", "--cacheinfo",
+         f"160000,{'1' * 40},vendor/sub")  # a submodule whose commit is not here
+    # Committed from the index as built: `git add -A` would drop the link and the
+    # submodule entry, neither of which exists in the working tree.
+    _git(repo, "commit", "-q", "-m", "cache fixture")
+    head = _git(repo, "rev-parse", "HEAD")
+    listed = _git(repo, "ls-tree", "-r", "--full-tree", head)
+    assert "120000 blob" in listed and "160000 commit" in listed, listed
+    tree = _git(repo, "rev-parse", f"{head}^{{tree}}")
+    # A 64-hex name in a SHA-1 repository is a branch, not an object id.
+    _git(repo, "branch", "a" * 64, "main")
+    # One path of each kind, not every file: on Windows each direct git call in
+    # the comparison costs 10 ms or more, and the kinds are what can differ.
+    paths = ["README.md", "docs", "plugins", f"plugins/{PLUGIN}/skills/{SKILL}/SKILL.md",
+             f"plugins/{PLUGIN}/skills/{SKILL}/run.sh", "docs/link", "docs/naïve name.md",
+             "vendor", "vendor/sub",
+             "missing.md", "docs/missing.md", "docs/", "./README.md", "docs//skill-impact.md",
+             "docs/../README.md", "", "vendor/sub/inner", "README.md/x", ":README.md",
+             "readme.md", "naïve name.md", "skill-impact.md"]
+    # Decoded as UTF-8 here: _git decodes with the locale's encoding, which on
+    # Windows is cp1252 and garbles the non-ASCII name.
+    listed_paths = set(subprocess.run(
+        ["git", *_GIT_VERBATIM, "-C", str(repo), "ls-tree", "-r", "-t", "-z", "--name-only",
+         "--full-tree", head], check=True, capture_output=True).stdout.decode("utf-8").split("\0"))
+    assert {p for p in paths[:9]} <= listed_paths, sorted(set(paths[:9]) - listed_paths)
+    return repo, [head, tree, "HEAD", "0" * 40, "a" * 64, head[:12]], paths
+
+
+HELPERS = ("show", "blob_id", "_tree", "_mode", "_size")
+
+
+def _answers(rev: str, path: str, helpers=HELPERS):
+    out = {}
+    for name in helpers:
+        try:
+            out[name] = getattr(owd, name)(rev, path)
+        except owd.CheckError as error:
+            out[name] = ("CheckError", str(error))
+    return out
+
+
+def _compare(monkeypatch, revs, paths, helpers=HELPERS):
+    monkeypatch.setattr(owd, "_TREES", {})
+    monkeypatch.setattr(owd, "_REPOS", {})
+    cached = {(r, p): _answers(r, p, helpers) for r in revs for p in paths}
+    with monkeypatch.context() as m:
+        m.setattr(owd, "_entry", lambda rev, path, pathspec=False: (False, None))
+        direct = {(r, p): _answers(r, p, helpers) for r in revs for p in paths}
+    differ = {k: (cached[k], direct[k]) for k in cached if cached[k] != direct[k]}
+    assert not differ, differ
+
+
+def test_the_tree_cache_answers_exactly_as_git_does(tmp_path, monkeypatch):
+    """Each helper gives the same answer, or the same error, from the cache as
+    from git asked directly: across commit, tree, symbolic, missing, abbreviated
+    and 64-hex-branch revisions, every kind of entry, missing paths and path
+    spellings git resolves differently."""
+    repo, revs, paths = _cache_fixture(tmp_path)
+    monkeypatch.chdir(repo)
+    # Every path against the two ids the cache answers for. The other revisions
+    # go to git in both arms, so a few paths show that; each direct git call
+    # costs 10 ms or more on Windows.
+    _compare(monkeypatch, revs[:2], paths)
+    _compare(monkeypatch, revs[2:], ["README.md", "docs", "missing.md"])
+    _compare(monkeypatch, revs, ["README.md"])
+    # The cache answered for the two full ids, and only for them.
+    listed = {rev for (_, rev), entries in owd._TREES.items() if entries is not None}
+    assert listed == {revs[0], revs[1]}, listed
+
+
+@pytest.mark.parametrize("where", ["subdirectory", "icase-pathspecs", "glob-pathspecs"])
+def test_the_tree_cache_answers_modes_as_git_does_off_the_root(tmp_path, monkeypatch, where):
+    """_mode is the one helper whose git question is a pathspec, which the cwd
+    and GIT_*_PATHSPECS settings change; `rev:path` lookups do not depend on
+    either. From a subdirectory and with each setting, _mode still agrees."""
+    repo, revs, paths = _cache_fixture(tmp_path)
+    monkeypatch.chdir(repo / "docs" if where == "subdirectory" else repo)
+    if where == "icase-pathspecs":
+        monkeypatch.setenv("GIT_ICASE_PATHSPECS", "1")
+    if where == "glob-pathspecs":
+        monkeypatch.setenv("GIT_GLOB_PATHSPECS", "1")
+    _compare(monkeypatch, revs[:3], paths, helpers=("_mode",))
+
+
+def test_the_tree_cache_follows_git_dir_not_just_the_cwd(tmp_path, monkeypatch):
+    """Same cwd, a different GIT_DIR: a different repository, so the cache must
+    not answer from the first one."""
+    (tmp_path / "one").mkdir()
+    (tmp_path / "two").mkdir()
+    first = make_repo(tmp_path / "one")
+    second = make_repo(tmp_path / "two")
+    _write(first / "only-in-first.md", "x\n")
+    head = commit(first, "first only")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(owd, "_TREES", {})
+    monkeypatch.setattr(owd, "_REPOS", {})
+    monkeypatch.setenv("GIT_DIR", str(first / ".git"))
+    assert owd.blob_id(head, "only-in-first.md") is not None
+    monkeypatch.setenv("GIT_DIR", str(second / ".git"))
+    assert owd.blob_id(head, "only-in-first.md") is None
+
+
+def test_the_tree_cache_spawns_one_git_per_revision_and_reads_no_blob(tmp_path, monkeypatch):
+    """The point of the cache: a hundred questions about one revision start one
+    listing, not a hundred processes. And the listing names no `-l`, which reads
+    every blob's size: one fetch per blob in a partial clone."""
+    repo, revs, paths = _cache_fixture(tmp_path)
+    monkeypatch.chdir(repo)
+    monkeypatch.setattr(owd, "_TREES", {})
+    monkeypatch.setattr(owd, "_REPOS", {})
+    calls = []
+    real_run = subprocess.run
+
+    def counting_run(args, *a, **kw):
+        calls.append(args)
+        return real_run(args, *a, **kw)
+
+    monkeypatch.setattr(owd.subprocess, "run", counting_run)
+    plain = [p for p in paths if owd._plain_path(p) and not p.startswith(("vendor/sub", ":"))]
+    for _ in range(20):
+        for path in plain:
+            owd.blob_id(revs[0], path)
+            owd._mode(revs[0], path)
+    kinds = [next(a for a in c[1:] if not a.startswith("-") and "=" not in a) for c in calls]
+    assert kinds == ["rev-parse", "ls-tree"], kinds
+    (listing,) = [c for c in calls if "ls-tree" in c]
+    assert "-l" not in listing and "--long" not in listing, listing

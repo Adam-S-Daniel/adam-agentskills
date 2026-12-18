@@ -7,6 +7,14 @@
 # enforcement: a hook can be skipped with --no-verify, a required check
 # cannot. See adam-agentskills ADR 0020 and _agent-guidance ADR 0021.
 #
+# Terms, used the same way across the fleet: each rule below is a HARD CHECK
+# ("check" for short), named by its id (secret-file, pr-tldr): a script, not
+# judgment, decides it. agent-checks is this runner and the
+# required status check it reports in GitHub Actions. GIT HOOKS (pre-commit,
+# pre-push) are only one place checks run, so a check is never called a "git
+# hook" or "git hook check". The data kind for a proposed new check stays
+# `agent-check`.
+#
 # Managed by _agent-guidance (templates/agent-checks/). The sync overwrites
 # this file in every fleet repo, so change it there, not here.
 #
@@ -21,6 +29,9 @@
 # GITHUB_EVENT_PATH set): the pull request's description must begin with a
 # TLDR heading and text under it. It reads only the event payload, never the
 # API or the network; see "PR description: pr-tldr" below.
+#
+# `ci` also runs action-release-age and workflow-rules for a pull request whose
+# change touches a workflow; see their sections below.
 #
 # `tree` is for measuring a check against a repo's whole current tree, so a new
 # check can be shown to refuse nothing already on a fleet repo's main.
@@ -498,6 +509,33 @@ run_privacy_ci() {
   return 0
 }
 
+# ── CLAUDE.md pointer: claude-md-pointer ─────────────────────────────────────
+# Every agent tool reads AGENTS.md; only Claude Code reads CLAUDE.md. In a repo
+# that has a root AGENTS.md, the root CLAUDE.md stays a pointer: `@` imports,
+# HTML comments, blank lines and plain sentences. The check refuses an ADDED
+# Markdown heading, list item or code fence line there. Only added lines are
+# judged (an existing heading is left alone), so `tree`, which has no diff,
+# judges nothing. A nested CLAUDE.md is not inspected.
+check_claude_md_pointer() {
+  local spec line bad=""
+  [ "${1:-}" = CLAUDE.md ] || return 0
+  if [ "$content_rev" = index ]; then spec=":AGENTS.md"; else spec="$content_rev:AGENTS.md"; fi
+  git cat-file -e "$spec" 2> /dev/null || return 0
+  note_ran claude-md-pointer
+  [ ${#lint_diff[@]} -gt 0 ] || return 0
+  while IFS= read -r line; do
+    case "$line" in '+++'*) continue ;; '+'*) ;; *) continue ;; esac
+    line=${line#+}
+    if grep -Eq -- '^ {0,3}(#{1,6}([[:space:]]|$)|([-*+]|[0-9]{1,9}[.)])([[:space:]]|$)|```|~~~)' <<< "$line"; then
+      bad=1
+      break
+    fi
+  done < <(git diff -U0 --no-color --no-ext-diff --no-textconv "${lint_diff[@]}" -- ":(literal)CLAUDE.md" 2> /dev/null)
+  [ -n "$bad" ] || return 0
+  # shellcheck disable=SC2016  # the backticks are Markdown in the message, not command substitution
+  problem claude-md-pointer '`CLAUDE.md`: put instructions in `AGENTS.md`. `CLAUDE.md` only imports it. A change added a Markdown heading, list item or code fence line to it; every agent tool reads AGENTS.md, but only Claude Code reads CLAUDE.md. Move the text into AGENTS.md and keep CLAUDE.md to an `@AGENTS.md` import line.'
+}
+
 # Reads NUL-separated paths on stdin and refuses the ones that must never be
 # committed, or the root AGENTS.md when it is too long for Codex.
 check_paths() {
@@ -539,6 +577,7 @@ check_paths() {
         problem agents-md-size "$path: it is $agents_size bytes, over the ${CODEX_PROJECT_DOC_MAX_BYTES}-byte limit. Codex silently truncates project instructions at byte $CODEX_PROJECT_DOC_MAX_BYTES, so everything past it never reaches a Codex session, with no error. Shorten it until wc -c AGENTS.md prints $CODEX_PROJECT_DOC_MAX_BYTES or less: move detail into docs/ and link to it."
       fi
     fi
+    check_claude_md_pointer "$path"
     check_lessons "$path" < /dev/null
     check_local_identity "$path" < /dev/null
   done
@@ -877,6 +916,10 @@ run_dated_phrasing() {
 # the runner step's env (the delivered workflow passes the job's token). Any
 # failure to check refuses: no node, no yaml package, the script stopping, or
 # an API answer it cannot use. It never passes a pin it did not check.
+# A repo whose own test suite runs this runner in a pull_request event sets
+# AGENT_CHECKS_RELEASE_AGE_API to a fixture file (its format is in the header of
+# action-release-age.js), or passes GH_TOKEN: an unauthenticated runner gets
+# HTTP 403 from the API, and the check then refuses (_agent-guidance#757, H10).
 release_age_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd) || release_age_dir=""
 
 # run_release_age <base> <head>
@@ -922,6 +965,64 @@ run_release_age() {
           printf '::notice title=agent-checks action-release-age::%s\n' "$msg" >&2
         else
           printf 'agent-checks (note): action-release-age: %s\n' "$msg" >&2
+        fi ;;
+    esac
+  done <<< "$out"
+}
+
+# ── Workflow rules: workflow-rules ───────────────────────────────────────────
+# Five rules every workflow in the fleet keeps (_agent-guidance#754, owner
+# decision 7): no double run for one push, top-level permissions, every uses:
+# pinned (a full SHA, or a tag actions.lock lists), no ${{ }} in a run: block,
+# and no concurrency group or paths filter on a job that produces a required
+# check. .githooks/workflow-rules.js does the work on the workflow files the
+# pull request adds or edits; its header has each rule, where the required
+# checks are read from (the branch rules API with the step's GH_TOKEN, else
+# .github/rulesets/*.json), and the findings it reports without refusing.
+# Like action-release-age it runs in the ci event of a pull_request or
+# pull_request_target run only, and refuses when it cannot run: no node, no
+# yaml package, or the script stopping.
+
+# run_workflow_rules <base> <head>
+run_workflow_rules() {
+  local base=$1 head=$2 mods out rc=0 kind msg line paths
+  case "${GITHUB_EVENT_NAME:-}" in pull_request|pull_request_target) ;; *) return 0 ;; esac
+  if [ -n "$base" ]; then
+    paths=$(git -c core.quotePath=false diff --name-only --diff-filter=d "$base...$head" 2> /dev/null) || paths=""
+  else
+    paths=$(git -c core.quotePath=false ls-tree -r --name-only "$head" 2> /dev/null) || paths=""
+  fi
+  if ! grep -qE '^\.github/workflows/[^/]+\.ya?ml$' <<< "$paths"; then
+    return 0
+  fi
+  note_ran workflow-rules
+  if [ -z "$release_age_dir" ] || [ ! -f "$release_age_dir/workflow-rules.js" ]; then
+    problem workflow-rules "could not check the workflow rules: .githooks/workflow-rules.js is missing. Restore it from _agent-guidance's templates/agent-checks/."
+    return 0
+  fi
+  if ! command -v node > /dev/null 2>&1; then
+    problem workflow-rules "could not check the workflow rules: node is not on PATH."
+    return 0
+  fi
+  mods=$(dated_modules 2> /dev/null) || mods=""
+  if [ -z "$mods" ] || [ ! -f "$mods/yaml/package.json" ]; then
+    problem workflow-rules "could not check the workflow rules: the yaml package could not be installed from .githooks/dated-phrasing/package-lock.json (offline, or no access to the npm registry). Re-run the job."
+    return 0
+  fi
+  out=$(node "$release_age_dir/workflow-rules.js" --base "$base" --head "$head" --modules "$mods") || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    problem workflow-rules "could not check the workflow rules: the check stopped with exit $rc."
+  fi
+  while IFS= read -r line; do
+    kind=${line%% *}
+    msg=${line#* }
+    case "$kind" in
+      REFUSE) problem workflow-rules "$msg" ;;
+      NOTE)
+        if [ "${GITHUB_ACTIONS:-}" = true ]; then
+          printf '::notice title=agent-checks workflow-rules::%s\n' "$msg" >&2
+        else
+          printf 'agent-checks (note): workflow-rules: %s\n' "$msg" >&2
         fi ;;
     esac
   done <<< "$out"
@@ -1903,7 +2004,9 @@ case "$event" in
       fi
       privacy_push_ref "$remote" "$remote_ref" "$local_oid" "$remote_oid"
       if known_commit "$remote_oid"; then
-        check_captures_cause "$remote_oid..$local_oid"
+        # --not --remotes: a commit a merge of main brought in is already on
+        # the remote, and is not this push's to fix.
+        check_captures_cause "$remote_oid..$local_oid" --not --remotes="$remote"
       else
         check_captures_cause "$local_oid" --not --remotes="$remote"
       fi
@@ -1939,8 +2042,10 @@ case "$event" in
     run_pr_tldr
     if known_commit "$base"; then
       run_release_age "$base" "$head"
+      run_workflow_rules "$base" "$head"
     else
       run_release_age "" "$head"
+      run_workflow_rules "" "$head"
     fi
     run_privacy_ci "$base" "$head"
     # A push to the default branch re-reads commits its pull request already

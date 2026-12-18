@@ -9161,6 +9161,88 @@ def test_the_fetch_budget_ends_a_stalled_fetch(tmp_path, tarpit, timeout_on_path
     )
 
 
+def _exit_trap_body() -> str:
+    """The body of the hook's one `trap '<body>' EXIT`, as bash would read it."""
+    lines = [line for line in HOOK.read_text(encoding="utf-8").splitlines()
+             if line.startswith("trap ") and line.rstrip().endswith(" EXIT")]
+    assert len(lines) == 1, (
+        "the hook must set exactly one top-level `trap '<body>' EXIT` on one "
+        f"line; found {len(lines)}: {lines}"
+    )
+    words = shlex.split(lines[0])
+    assert len(words) == 3 and words[0] == "trap" and words[2] == "EXIT", words
+    # bash 3.2 (stock macOS) has no $BASHPID, and under `set -u` a trap that
+    # reads it fails and keeps $tmp on every run. No CI lane runs bash 3.2,
+    # so the body is held to not naming it.
+    assert "BASHPID" not in words[1], (
+        "the EXIT trap reads $BASHPID, which bash 3.2 does not have: " + words[1])
+    # The race happens in a forked child signaled before bash resets its traps,
+    # a state the test below cannot build. There $BASH_SUBSHELL still reads 0,
+    # so a guard on it passes that test and still deletes $tmp under the hook;
+    # only a child's $PPID compared with $$ tells the shells apart. And the
+    # child is /bin/sh by path: a PATH `sh` on Windows can be Git for Windows'
+    # launcher, whose own child reports the launcher as its parent.
+    assert "BASH_SUBSHELL" not in words[1], (
+        "the EXIT trap reads $BASH_SUBSHELL, which is still 0 in the forked "
+        "child that runs it during the race: " + words[1])
+    assert "exec /bin/sh -c" in words[1] and '"$PPID"' in words[1] \
+        and '= "$$"' in words[1], (
+        "the EXIT trap must compare $$ with the $PPID of an exec'd /bin/sh: "
+        + words[1])
+    return words[1]
+
+
+def test_the_exit_trap_removes_the_temp_directory_only_in_the_shell_that_owns_it(tmp_path):
+    """A subshell that runs the hook's EXIT trap must leave $tmp alone.
+
+    bash runs an inherited EXIT trap in a background subshell that is signaled
+    before it has reset the traps it was forked with. run_git's watchdog (the
+    branch for a PATH with no `timeout`) is forked and then sent TERM as soon
+    as git returns, so with an unguarded `rm -rf "$tmp"` it now and then
+    deleted the hook's temp directory mid-run: `git init` succeeded, the next
+    `git -C "$tmp/reg-0"` said "cannot change to", and the verdict read
+    "could not fetch" for a registry that was reachable. That was the
+    `timeout-absent` failure of `test_the_fetch_budget_ends_a_stalled_fetch`,
+    2 in about 90 runs of it in CI.
+
+    The race depends on scheduling, so instead of provoking it this runs the
+    real trap body in an ordinary subshell and in the owning shell, and
+    asserts what each one does (`_exit_trap_body` pins the guard's form):
+    a subshell keeps the directory, the owning shell removes it. The body
+    calls /bin/sh by path, so this test also fails (exit 4) on a machine where
+    that `sh` reports a different parent than the shell that exec'd it.
+    """
+    if BASH is None:
+        pytest.skip("no POSIX bash on this machine (Windows System32 bash.exe "
+                    "is the WSL launcher, which cannot run the hook)")
+    body = _exit_trap_body()
+    (tmp_path / "owned" / "reg-0").mkdir(parents=True)
+    script = textwrap.dedent("""\
+        set -uo pipefail
+        tmp="$1"
+        body="$2"
+        ( eval "$body" )
+        [ -d "$tmp/reg-0" ] || exit 3
+        eval "$body"
+        [ ! -e "$tmp" ] || exit 4
+        """)
+    # A relative $tmp under cwd, so no Windows path has to survive bash.
+    proc = subprocess.run(
+        [BASH, "-c", script, "exit-trap", "owned", body],
+        cwd=str(tmp_path), capture_output=True, text=True, timeout=60,
+        check=False,
+    )
+    assert proc.returncode != 3, (
+        "a subshell that ran the hook's EXIT trap removed the temp directory "
+        "the main shell is still using\n" + proc.stderr
+    )
+    assert proc.returncode != 4, (
+        "the shell that owns the temp directory did not remove it on exit, so "
+        "every session would leave one behind\n" + proc.stderr
+    )
+    assert proc.returncode == 0, proc.stderr
+
+
 # --------------------------------------------------------------------------
 # the CI shape, on a lock that HAS a federated source
 #

@@ -1,13 +1,13 @@
 {
   "registry": "Adam-S-Daniel/adam-agentskills",
-  "ref": "7c5445e168607ca454be895bae91a2193bf86224",
+  "ref": "111d216ca99b8a533ad5895959499c4cc1b5b5a1",
   "bundles": [
     "adam-anything-anywhere",
     "adam-coding-anywhere"
   ],
   "skills": {
     "adam-anything-anywhere/finding-unknowns": "sha256:de8ba4767b859db1109a6b866de913674f0d876205bd5293a55cdc55600f6a36",
-    "adam-anything-anywhere/scheduled-task-setup": "sha256:7e842137739fc1e22a80a7b6a09a440b8cd9a98804a5ffe8893d525d7469715a",
+    "adam-anything-anywhere/scheduled-task-setup": "sha256:d576b2a86fa6d811aabda9404bfa6e0fbc556c201d635592b430d45000cba43d",
     "adam-anything-anywhere/writing-adrs": "sha256:9dd694d2e39318ec5b3ff763c475a0ea2de3dc4eb1323ca9fdb4bd85fccbdb02",
     "adam-coding-anywhere/audit-by-tracing": "sha256:16a708ce5447562692074fab63344fbc69b69cad27af9a26ede66e275dcc8674",
     "adam-coding-anywhere/ci-job-performance": "sha256:83c331183416eeca814fc5608a93439d29e37d12580e3d32be7330cb3491a48d",
@@ -18,7 +18,7 @@
     "adam-coding-anywhere/review-bash-ci-reliability": "sha256:fc025b6ccc11282445b6ce1a465b1e80e2fbcbca3cbb66fc9ee1cdfce04dfe2c",
     "adam-coding-anywhere/skills-doctor": "sha256:ec87d6bfa64268bca0231d55ebf892d8daecd62250c40af2784de1e79f821b24",
     "adam-coding-anywhere/vendor-release-impact-issues": "sha256:7c29bc5f0dc5f34ce510d9a98381d97eb6aa5528e28d903dbd8c304a12b10af1",
-    "adam-coding-anywhere/workflow-path-audit": "sha256:5a382854b1931ea165ffe920589d04ae89b66c72a642f10151f774ccd23aac73"
+    "adam-coding-anywhere/workflow-path-audit": "sha256:3d187a6fabb6ef4902def03a8537dc70bc7014239c831cdf2c60735ce447eeb4"
   },
-  "generated_from": "7c5445e168607ca454be895bae91a2193bf86224"
+  "generated_from": "111d216ca99b8a533ad5895959499c4cc1b5b5a1"
 }

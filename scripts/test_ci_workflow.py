@@ -129,7 +129,12 @@ INERT_DOCS_REGEX = (
     r"^(docs/.*\.md|README\.md|AGENTS\.md|CLAUDE\.md|STRATEGY\.md)$"
 )
 
-PYTEST_JOBS = ["pytest", "pytest-windows"]
+# The jobs that RUN the suite. On Windows that is `pytest-windows-shard`, a
+# matrix; the required `pytest-windows` job only stands for its legs (its own
+# tests are at the end of this file).
+WINDOWS_SHARD = "pytest-windows-shard"
+WINDOWS_GATE = "pytest-windows"
+PYTEST_JOBS = ["pytest", WINDOWS_SHARD]
 
 
 def _salience_step(job_id: str) -> dict:
@@ -150,11 +155,11 @@ def test_the_pytest_jobs_share_one_salience_gate():
     context green on a change nothing Windows-shaped ever saw."""
     ubuntu, windows = (_salience_step(j) for j in PYTEST_JOBS)
     assert ubuntu["run"] == windows["run"], (
-        "the `salient` step bodies in `pytest` and `pytest-windows` differ — "
+        "the `salient` step bodies in `pytest` and `pytest-windows-shard` differ — "
         "edit them together, byte for byte."
     )
     assert ubuntu.get("env") == windows.get("env"), (
-        "the `salient` step env blocks in `pytest` and `pytest-windows` "
+        "the `salient` step env blocks in `pytest` and `pytest-windows-shard` "
         "differ — edit them together."
     )
 
@@ -174,10 +179,18 @@ def test_the_salience_gate_pins_the_measured_inert_list():
         "on, moving a salient file to an inert path lists only the inert "
         "destination and the suite is skipped."
     )
-    assert '"$EVENT_NAME" != "pull_request"' in body, (
-        "the salience gate lost its fail-open guard: every non-pull_request "
-        "event (push, workflow_dispatch) must run the full suite."
+    assert "pull_request|push) ;;" in body, (
+        "the salience gate lost its fail-open guard: every event but "
+        "pull_request and push (workflow_dispatch, anything new) must run the "
+        "full suite."
     )
+    assert '[ -z "${BASE_SHA//0/}" ]' in body, (
+        "the salience gate must run in full on an all-zero base (a "
+        "branch-creating push) instead of handing it to git diff."
+    )
+    env = _salience_step("pytest")["env"]
+    assert env["BASE_SHA"] == "${{ github.event.pull_request.base.sha || github.event.before }}"
+    assert env["HEAD_SHA"] == "${{ github.event.pull_request.head.sha || github.sha }}"
 
 
 @pytest.mark.parametrize("job_id", PYTEST_JOBS)
@@ -215,7 +228,7 @@ def test_the_pytest_jobs_run_the_suite_in_parallel_and_identically():
     ubuntu, windows = (runs[job_id] for job_id in PYTEST_JOBS)
     assert ubuntu == windows, (
         "the `Run every test suite in the repo` run lines in `pytest` and "
-        "`pytest-windows` differ — edit them together, byte for byte."
+        "`pytest-windows-shard` differ — edit them together, byte for byte."
     )
     tokens = shlex.split(ubuntu)
     pairs = list(zip(tokens, tokens[1:]))
@@ -225,7 +238,7 @@ def test_the_pytest_jobs_run_the_suite_in_parallel_and_identically():
     )
 
 
-def _run_salience_body(tmp_path, changed_files, event_name, renames=()):
+def _run_salience_body(tmp_path, changed_files, event_name, renames=(), base_override=None):
     """Execute the real gate body from ci.yml in a throwaway two-commit repo
     and return the GITHUB_OUTPUT it wrote. Each (old, new) in `renames` is
     committed at `old` in the base and moved to `new` in the head."""
@@ -276,7 +289,8 @@ def _run_salience_body(tmp_path, changed_files, event_name, renames=()):
     out_file.write_text("", encoding="utf-8")
     import os
     env = {**os.environ,
-           "BASE_SHA": base, "HEAD_SHA": head, "EVENT_NAME": event_name,
+           "BASE_SHA": base if base_override is None else base_override,
+           "HEAD_SHA": head, "EVENT_NAME": event_name,
            # as_posix() so the redirection target parses the same under Git
            # Bash on Windows as under bash on Linux.
            "GITHUB_OUTPUT": out_file.as_posix()}
@@ -376,8 +390,31 @@ def test_the_gate_runs_when_a_doc_the_suite_reads_changes(tmp_path):
             f"gate's list of docs the suite reads, in both pytest jobs.")
 
 
-def test_the_gate_fails_open_off_pull_request_events(tmp_path):
-    out = _run_salience_body(tmp_path, ["docs/guide.md"], "workflow_dispatch")
+@pytest.mark.parametrize("event_name", ["workflow_dispatch", "merge_group", "schedule"])
+def test_the_gate_fails_open_off_pull_request_and_push_events(tmp_path, event_name):
+    out = _run_salience_body(tmp_path, ["docs/guide.md"], event_name)
+    assert "run=true" in out and "run=false" not in out
+
+
+def test_the_gate_skips_a_docs_only_push(tmp_path):
+    """A push to main is judged on before..sha, as a pull request is on
+    base..head (the owner's decision of 2026-12-14)."""
+    out = _run_salience_body(tmp_path, ["docs/guide.md"], "push")
+    assert "run=false" in out and "run=true" not in out
+
+
+def test_the_gate_runs_a_push_that_touches_a_salient_file(tmp_path):
+    out = _run_salience_body(tmp_path, ["docs/guide.md", "scripts/thing.py"], "push")
+    assert "run=true" in out and "run=false" not in out
+
+
+@pytest.mark.parametrize("base", ["0" * 40, "", "1234567890" * 4],
+                         ids=["branch-creating push", "empty base", "unreadable base"])
+@pytest.mark.parametrize("event_name", ["push", "pull_request"])
+def test_the_gate_runs_in_full_when_it_cannot_read_the_range(tmp_path, base, event_name):
+    """An all-zero or empty base is no range, and a base this clone lacks (a
+    force push) cannot be diffed: never skip on a range nobody read."""
+    out = _run_salience_body(tmp_path, ["docs/guide.md"], event_name, base_override=base)
     assert "run=true" in out and "run=false" not in out
 
 
@@ -1205,3 +1242,135 @@ def test_the_health_audit_dry_run_input_cannot_break_the_dispatch():
     passed = doc["jobs"]["audit"]["with"]["dry_run"]
     assert "fromJSON" not in passed, f"dry_run is still parsed as JSON: {passed!r}"
     assert "inputs.dry_run == 'true'" in passed, passed
+
+
+# --- The Windows suite runs in shards behind the required context ----------
+#
+# `pytest-windows-shard` is a matrix, so its legs report as
+# `pytest-windows-shard (N)` and no ruleset names them. `pytest-windows`, the
+# required context, runs no tests: it passes only when every leg succeeded.
+# Two things would turn that green on tests nobody ran, and each has a test:
+# a gate that is skipped or passes on a failed leg, and a leg whose selector
+# picks nothing (a matrix list and a total that disagree, or a bad value).
+
+def _conftest():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "root_conftest_for_shard_tests", REPO_ROOT / "conftest.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_the_windows_gate_stands_for_every_shard_and_is_never_skipped_off_schedule():
+    """A skipped required check counts as passing, so the gate runs under
+    always(), and it carries nothing that could rename its context or leave a
+    cancelled run owning it."""
+    job = load_ci()["jobs"][WINDOWS_GATE]
+    assert job["needs"] == [WINDOWS_SHARD]
+    assert job["if"] == "always() && (github.event_name != 'schedule' && github.actor != 'asd-fleet-workflow-scheduler[bot]')"
+    assert job["runs-on"] == "ubuntu-latest"
+    assert job["permissions"] == {}
+    for key in ("name", "strategy", "concurrency", "timeout-minutes", "continue-on-error"):
+        assert key not in job, f"the required `{WINDOWS_GATE}` job gained `{key}:`"
+    (step,) = job["steps"]
+    assert step["env"] == {"NEEDS": "${{ toJSON(needs) }}"}
+    assert "${{" not in step["run"]
+    assert "continue-on-error" not in step and "if" not in step
+
+
+def test_the_shard_matrix_and_the_shard_total_agree():
+    """A matrix of three legs with a total of four would leave a quarter of
+    the suite on no machine at all, with every leg green."""
+    job = load_ci()["jobs"][WINDOWS_SHARD]
+    assert job["if"] == "(github.event_name != 'schedule' && github.actor != 'asd-fleet-workflow-scheduler[bot]')"
+    assert job["runs-on"] == "windows-latest"
+    assert job["strategy"]["fail-fast"] is False, (
+        "with fail-fast on, one red leg cancels the others and hides what "
+        "they would have found"
+    )
+    assert set(job["strategy"]["matrix"]) == {"shard"}
+    shards = job["strategy"]["matrix"]["shard"]
+    total = job["env"]["PYTEST_SHARD_TOTAL"]
+    assert isinstance(total, int) and total >= 2
+    assert shards == list(range(total)), (
+        f"matrix.shard is {shards} but PYTEST_SHARD_TOTAL is {total}: every "
+        f"index from 0 to total-1 must run exactly once"
+    )
+    assert job["env"]["PYTEST_SHARD_INDEX"] == "${{ matrix.shard }}"
+    assert "concurrency" not in job and "continue-on-error" not in job
+    module = _conftest()
+    assert (module.SHARD_INDEX_ENV, module.SHARD_TOTAL_ENV) == (
+        "PYTEST_SHARD_INDEX", "PYTEST_SHARD_TOTAL"), (
+        "conftest.py and ci.yml must name the shard variables the same way"
+    )
+
+
+def _run_windows_gate(results):
+    import json
+    import subprocess
+    step = load_ci()["jobs"][WINDOWS_GATE]["steps"][0]
+    needs = {job: {"result": result, "outputs": {}} for job, result in results.items()}
+    return subprocess.run(
+        [shutil.which("bash"), "-c", step["run"]],
+        env={**os.environ, "NEEDS": json.dumps(needs)},
+        capture_output=True, text=True, check=False)
+
+
+@pytest.mark.skipif(os.name == "nt" or shutil.which("jq") is None,
+                    reason="runs the step's bash with jq, as the Linux runner does")
+def test_the_windows_gate_passes_when_every_shard_succeeded():
+    assert _run_windows_gate({WINDOWS_SHARD: "success"}).returncode == 0
+
+
+@pytest.mark.skipif(os.name == "nt" or shutil.which("jq") is None,
+                    reason="runs the step's bash with jq, as the Linux runner does")
+@pytest.mark.parametrize("result", ["failure", "cancelled", "skipped"])
+def test_the_windows_gate_fails_when_the_shards_did_not_all_succeed(result):
+    done = _run_windows_gate({WINDOWS_SHARD: result})
+    assert done.returncode == 1 and f"{WINDOWS_SHARD}: {result}" in done.stdout
+
+
+@pytest.mark.skipif(os.name == "nt" or shutil.which("jq") is None,
+                    reason="runs the step's bash with jq, as the Linux runner does")
+def test_the_windows_gate_fails_when_the_shard_job_is_missing():
+    assert _run_windows_gate({}).returncode == 1
+
+
+@pytest.mark.parametrize("total", [1, 2, 3, 4, 5])
+def test_the_shard_selector_puts_every_test_in_exactly_one_shard(total):
+    module = _conftest()
+    nodeids = [f"scripts/test_example_{n % 7}.py::test_case_{n}[param-{n % 3}]"
+               for n in range(600)]
+    for nodeid in nodeids:
+        owners = [index for index in range(total)
+                  if module.in_shard(nodeid, index, total)]
+        assert len(owners) == 1, f"{nodeid} is in shards {owners} of {total}"
+    sizes = [sum(module.in_shard(n, index, total) for n in nodeids)
+             for index in range(total)]
+    assert sum(sizes) == len(nodeids) and min(sizes) > 0, sizes
+
+
+def test_the_shard_selector_is_off_unless_asked_for():
+    assert _conftest().shard_selection({}) is None
+
+
+def test_the_shard_selector_reads_a_valid_index_and_total():
+    module = _conftest()
+    env = {module.SHARD_INDEX_ENV: "3", module.SHARD_TOTAL_ENV: "4"}
+    assert module.shard_selection(env) == (3, 4)
+
+
+@pytest.mark.parametrize("index, total", [
+    ("4", "4"), ("-1", "4"), ("0", "0"), ("x", "4"), ("0", "four"),
+    ("", "4"), ("1.0", "4"), (None, "4"), ("0", None),
+])
+def test_the_shard_selector_refuses_a_value_it_cannot_use(index, total):
+    """Selecting nothing, or everything, on a bad value would let a shard go
+    green on tests nobody ran."""
+    module = _conftest()
+    env = {name: value for name, value in (
+        (module.SHARD_INDEX_ENV, index), (module.SHARD_TOTAL_ENV, total))
+        if value is not None}
+    with pytest.raises(pytest.UsageError):
+        module.shard_selection(env)

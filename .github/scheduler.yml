@@ -1,0 +1,26 @@
+# Schedules for the fleet's workflow scheduler, which dispatches these
+# workflows on time as asd-fleet-workflow-scheduler[bot]. They carry no
+# `on: schedule` of their own, so GitHub never starts a second, late run.
+# Each workflow keeps a workflow_dispatch trigger for the scheduler to call.
+
+ci.yml:
+  # Only skills-conformance benefits from a schedule. It clones the DEFAULT
+  # BRANCHES of two other repos and audits them, so its verdict can go red with
+  # no commit in this repo at all, and nothing else would ever notice. The other
+  # four jobs read only this repo's own contents, so a scheduled run of them
+  # could not tell anyone anything a push already did — they are gated off
+  # `schedule` below. :17 rather than :00 because GitHub queues the whole
+  # platform's cron on the hour and delays it.
+  schedules:
+    - cron: "17 6 * * *"
+
+scheduled-run-health.yml:
+  # Off-peak offset minute (house precedent). GitHub cron lag (measured
+  # 4-5h on daily crons) is absorbed by the reusable's 48h scan window.
+  schedules:
+    - cron: "47 8 * * *"
+
+skill-freshness.yml:
+  # Off the hour, where GitHub queues the platform's cron.
+  schedules:
+    - cron: "41 7 * * *"

@@ -1,6 +1,6 @@
 ---
 name: scheduled-task-setup
-description: Rules for a claude.ai scheduled task (routine) and a Claude cloud environment. Use when creating, editing, pausing, disabling or firing a scheduled task, writing its prompt, or setting a cloud environment's variables or secrets.
+description: Rules for a claude.ai scheduled task (routine) and a Claude cloud environment. Use when creating, editing, pausing, disabling or firing a scheduled task, writing its prompt, setting a cloud environment's variables or secrets, or starting another Claude session with create_session.
 ---
 
 # Scheduled task setup
@@ -42,6 +42,14 @@ description: Rules for a claude.ai scheduled task (routine) and a Claude cloud e
 - **Fire a task or workflow early** to shake out problems, unless the owner
   set a hold. Check that a session started: a workflow that fires a task can
   stay green while every fire is refused, so make it fail on any answer but 2xx.
+- **A session you start gets an end and a context limit.** Give it one
+  bounded job that ends when its pull request merges. Write in its prompt:
+  "past ~150k context, write a short handoff brief and start one fresh
+  session with it." Put later measurement in a scheduled task that starts a
+  fresh session, not a `send_later` check-in in the same session, and have
+  owner decisions summarized for the owner to answer in a fresh session.
+  Every call re-reads the whole context, and a cloud `opus` session
+  compacts only near 200k, so an open-ended job grows its cost every wake.
 - **No secrets in a cloud environment's variables.** Every session in the
   environment, and everything it runs, can read them. Use a proxy-signed
   network secret, or make the call from a GitHub Actions workflow with an

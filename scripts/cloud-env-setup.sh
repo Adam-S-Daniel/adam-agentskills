@@ -52,9 +52,17 @@ fi
 apt-get update -q >/dev/null 2>&1 && apt-get install -y -q bubblewrap socat >/dev/null 2>&1 \
   || echo "wiring: bubblewrap/socat install failed; sandboxed evals will refuse to run"
 
+# Auto-compact at 200k tokens, not at 784k of the 1M window `opus` gets in a
+# cloud container. On 2026-12-14, 18 cloud sessions that one session started
+# ran to 150k-777k context: 17 of 18 passed the fleet's ~150k handoff point,
+# and every call re-read the whole context ($668 API-equivalent, 1.84B
+# cache-read tokens). The written handoff rule did not stop them; this does.
 cat > "$user_claude/settings.json" <<'JSON'
 {
   "skillListingBudgetFraction": 0.02,
+  "env": {
+    "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "200000"
+  },
   "hooks": {
     "SessionStart": [
       {

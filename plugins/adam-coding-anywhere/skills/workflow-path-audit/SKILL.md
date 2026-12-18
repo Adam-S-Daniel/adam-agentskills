@@ -103,13 +103,18 @@ jobs:
           # A branch-creating push sends an all-zero `before`; a force push can
           # send one this clone lacks. Neither is a range: run in full.
           if [ -z "$base" ] || [ -z "${base//0/}" ]; then full "no base commit"; fi
-          changed=$(git diff --name-only "$base" "$head") || full "could not diff the range"
+          # --no-renames lists both the old and the new path of a move;
+          # quotepath=off keeps a non-ASCII name from arriving quoted.
+          changed=$(git -c core.quotepath=off diff --no-renames --name-only "$base" "$head") \
+            || full "could not diff the range"
           echo "Changed files:"; echo "$changed" | sed 's/^/  /'
-          if grep -qE '^(<salient regex here>)' <<<"$changed"; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "run=false" >> "$GITHUB_OUTPUT"
-          fi
+          rc=0
+          grep -qE '^(<salient regex here>)' <<<"$changed" || rc=$?
+          case "$rc" in
+            0) echo "run=true" >> "$GITHUB_OUTPUT" ;;
+            1) echo "run=false" >> "$GITHUB_OUTPUT" ;;
+            *) full "grep failed (exit $rc)" ;;
+          esac
 
       - name: Skip — not salient
         if: steps.salient.outputs.run != 'true'
@@ -121,7 +126,7 @@ jobs:
         run: ...
 ```
 
-The job always runs so the named check is always present and reports success when nothing salient changed. A pull request is judged on base..head and a push on `github.event.before`..`github.sha` (a merge push diffs everything the merge brought in). Every other event, `workflow_dispatch` included, runs in full, and so does a range that cannot be read: an empty or all-zero base (a branch-creating push) or a diff that fails (a force push whose old head this clone lacks). Never let a missing base fall through to the diff: `git diff "" ""` exits 128, and under `set -e` that fails the job instead of running it. `run=false` is reachable only after a diff was actually read.
+The job always runs so the named check is always present and reports success when nothing salient changed. A pull request is judged on base..head and a push on `github.event.before`..`github.sha` (a merge push diffs everything the merge brought in). Every other event, `workflow_dispatch` included, runs in full, and so does a range that cannot be read: an empty or all-zero base (a branch-creating push) or a diff that fails (a force push whose old head this clone lacks). Never let a missing base fall through to the diff: `git diff "" ""` exits 128, and under `set -e` that fails the job instead of running it. `run=false` is reachable only after a diff was actually read and `grep` exited 1 (no match); any other `grep` exit, a bad pattern included, runs in full. `--no-renames` lists both paths of a move (plain `--name-only` lists only the new one, so `src/x.py` moved to `docs/` would skip), and `core.quotepath=off` keeps a non-ASCII path from arriving quoted and missing `^src/`.
 
 `workflow_dispatch` in that example may be a trigger the workflow **does not
 already have**. Adding one is a change beyond a filter audit — harmless, usually
@@ -132,6 +137,8 @@ name the addition in your summary. Don't slip a new trigger in unremarked.
 ### 4. Apply the changes
 
 Edit each workflow's `on:` block (or job steps for the always-run pattern) and add/correct the path filter.
+
+Before you remove or change a trigger, search the tests and scripts that read the workflow's `on:` block (a key lookup of `push`, `on.push.paths`) and update them in the same change; a lookup of a removed key fails afterward (skills-evals PR 1388).
 
 For workflow-level filters, prefer one filter style per workflow — if the workflow already uses `paths-ignore`, extend that list rather than mixing in a `paths:` block.
 

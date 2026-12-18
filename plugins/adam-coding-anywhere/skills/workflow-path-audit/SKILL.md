@@ -103,13 +103,18 @@ jobs:
           # A branch-creating push sends an all-zero `before`; a force push can
           # send one this clone lacks. Neither is a range: run in full.
           if [ -z "$base" ] || [ -z "${base//0/}" ]; then full "no base commit"; fi
-          changed=$(git diff --name-only "$base" "$head") || full "could not diff the range"
+          # `--no-renames` lists a moved file's old path too; `-z` stops git
+          # quoting a non-ASCII path, which would hide it from the pattern.
+          changed=$(git diff --name-only --no-renames -z "$base" "$head" | tr '\0' '\n') \
+            || full "could not diff the range"
           echo "Changed files:"; echo "$changed" | sed 's/^/  /'
-          if grep -qE '^(<salient regex here>)' <<<"$changed"; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "run=false" >> "$GITHUB_OUTPUT"
-          fi
+          rc=0
+          grep -qE '^(<salient regex here>)' <<<"$changed" || rc=$?
+          case "$rc" in
+            0) echo "run=true" >> "$GITHUB_OUTPUT" ;;
+            1) echo "run=false" >> "$GITHUB_OUTPUT" ;;
+            *) full "the salience pattern failed (grep exit $rc)" ;;
+          esac
 
       - name: Skip — not salient
         if: steps.salient.outputs.run != 'true'
@@ -121,7 +126,7 @@ jobs:
         run: ...
 ```
 
-The job always runs so the named check is always present and reports success when nothing salient changed. A pull request is judged on base..head and a push on `github.event.before`..`github.sha` (a merge push diffs everything the merge brought in). Every other event, `workflow_dispatch` included, runs in full, and so does a range that cannot be read: an empty or all-zero base (a branch-creating push) or a diff that fails (a force push whose old head this clone lacks). Never let a missing base fall through to the diff: `git diff "" ""` exits 128, and under `set -e` that fails the job instead of running it. `run=false` is reachable only after a diff was actually read.
+The job always runs so the named check is always present and reports success when nothing salient changed. A pull request is judged on base..head and a push on `github.event.before`..`github.sha` (a merge push diffs everything the merge brought in). Every other event, `workflow_dispatch` included, runs in full, and so does a range that cannot be read: an empty or all-zero base (a branch-creating push) or a diff that fails (a force push whose old head this clone lacks). Never let a missing base fall through to the diff: `git diff "" ""` exits 128, and under `set -e` that fails the job instead of running it. `run=false` is reachable only after a diff was actually read and `grep` answered "no match" (exit 1); any other `grep` failure, such as a bad pattern, runs in full. Keep `--no-renames` and `-z`: without them, moving a file out of a salient directory, or changing one with a non-ASCII name, reads as not salient.
 
 `workflow_dispatch` in that example may be a trigger the workflow **does not
 already have**. Adding one is a change beyond a filter audit — harmless, usually

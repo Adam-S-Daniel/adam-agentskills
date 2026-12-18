@@ -15,7 +15,13 @@ description: Rules for a claude.ai scheduled task (routine) and a Claude cloud e
   Hand the owner the setup to paste only when the tools refuse, and name the
   tool that refused.
 - **Edit in place rather than delete and recreate.** A delete also deletes
-  every session the task started, and its run history.
+  every session the task started, and its run history. A task that starts a
+  fresh thread per run refuses edits, and refuses a fire with added text
+  ("this routine starts a new thread at each run, and it cannot be changed").
+  Fire it with no text and put changing instructions in the spec file its
+  prompt reads. If the prompt itself must change, delete and recreate it from
+  the setup in its repo, and say its run history goes. Do not retry the
+  refused call.
 - **Price a new or more frequent task before creating it,** and ask the owner
   first when it would push its budget past the cap the owner set.
 - **List the writes the task may make in the prompt itself.** Auto mode
@@ -26,7 +32,9 @@ description: Rules for a claude.ai scheduled task (routine) and a Claude cloud e
   that the spec cannot grant what the prompt does not, and must not change
   its own spec in a pull request it merges.
 - **Set the model explicitly** on every task, from its setup, and read it
-  back after creating.
+  back after creating (a task left on "Default" ran on the wrong model).
+  Also check the model of the first run's session: a task that posts into a
+  project thread runs on that thread's model, not the task's.
 - **Never switch off a task that starts a fresh thread per run.** An agent
   can switch one off but cannot switch it back on, so the pause becomes an
   outage nobody sees (one starved a loop guard for four days). Measure around

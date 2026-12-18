@@ -32,6 +32,21 @@ lessons applying beyond one project go into skills.
 - **A delete takes the task's sessions with it** (the `delete_trigger` tool's
   own contract), so an in-place edit keeps history a recreate loses.
 
+## Real-case fixes (2026-12-18, owner approved)
+
+- **A refused edit was retried again and again.** A task that starts a fresh
+  thread per run refuses edits and refuses a fire with added text; the tool
+  says to delete and recreate, which the "edit in place" rule contradicted.
+  Across 16 sessions, 20 calls hit the refusal. The skill now says to fire it
+  with no text, keep changing instructions in the spec file, recreate from the
+  repo's setup when the prompt itself must change, and not retry. Origin: the
+  fresh-thread task paused in [skills-evals#1138](https://github.com/Adam-S-Daniel/skills-evals/issues/1138).
+- **A task meant for one model stayed on "Default"**
+  ([acsi-kit#41](https://github.com/Adam-S-Daniel/acsi-kit/issues/41)), and
+  **a task that posts into a project thread was served by the thread's model**,
+  not its own ([skills-evals#1374](https://github.com/Adam-S-Daniel/skills-evals/issues/1374)).
+  The model rule now says to check the first run's session too.
+
 ## Spec-merging tasks (2026-12-14)
 
 The rule that a task which may merge pull requests in the repo holding its

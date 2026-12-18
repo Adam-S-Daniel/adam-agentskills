@@ -62,6 +62,18 @@ no backfill is planned; the file adds the fields git does not capture.
 
 ---
 
+## 2026-12-18 — adam-coding-anywhere/workflow-path-audit — edit
+- Motivation: an audit of real cases, asked for by the owner on 2026-12-18: the always-run + early-skip example could report a required check green without running it. Moving a file out of a salient directory, a non-ASCII path, and a failing `grep` each read as "not salient". Correction class `safety-gap` (eval-protected skill); fleet copies were fixed earlier (cms-platform `2d1beb6f` and `a645029b`, this repo's `19bec1d`)
+- Change: the example diffs with `--no-renames -z`, and only a `grep` exit of 1 skips (any other failure runs in full); new `scripts/test_workflow_path_audit_example.py` runs the step from SKILL.md (3 of its 10 cases fail on the old text); plugin 2.1.1 -> 2.1.2
+- Eval: run `20261218T185347Z-0d9bb7`, fixture `required-gate-salience`: with_skill objective 12/12, without_skill 12/12 (local exhibit: `scripts/local_eval.py`, 1 trial per arm, skill read from this branch, Sonnet arms, judge skipped). No fixture asserts the three holes; the new test does
+- Outcome: pending review
+
+## 2026-12-18 — adam-anything-anywhere/scheduled-task-setup — edit
+- Motivation: the same audit: "edit in place" met a tool that refuses edits to a task that starts a fresh thread per run (20 refused calls in 16 sessions), a task set to one model ran on its project thread's model ([skills-evals#1374](https://github.com/Adam-S-Daniel/skills-evals/issues/1374)), and a fixer's 9 refused fires hid in green workflow runs ([skills-evals#1038](https://github.com/Adam-S-Daniel/skills-evals/issues/1038))
+- Change: a new rule for tasks that cannot be edited (fire with no text, change the spec file, else give the owner the setup to paste); check the first run's session model; check that a fired session started; plugin 1.4.2 -> 1.4.3
+- Eval: runs `20261218T185216Z-87e7a1` and `20261218T185448Z-1f850c`, fixture `daily-merged-pr-summary`: with_skill objective 25/28 over 4 trials (6/7, then 19/21), without_skill 2/7 (1 trial); the old text the same day, run `20261218T185739Z-0c0e4f`: with_skill 26/28 over 4 trials. No difference beyond trial noise: each miss is one trial of a different check (local exhibit, Sonnet arms, judge skipped). The fixture does not exercise the new rules
+- Outcome: pending review
+
 ## 2026-12-15 — adam-coding-local/budgeting-experiment-and-eval-runs — edit
 - Motivation: the 2026-12-14 fleet CI and routines speed-up run: a fan-out of 16 pipelines used up one model's weekly limit before the review stage planned on that model ran, and 17 cloud sessions started by an orchestrator session could not merge, because their permission check wanted the owner's own request
 - Change: the "A batch of subagents" section's weekly-limit bullet now says to put a later stage on another model or hold back its share; a new bullet says a spawned cloud session merges only on the owner's own request, so handoffs end at "green and waiting on the owner"; plugin 2.4.2 -> 2.4.3

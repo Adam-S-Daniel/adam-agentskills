@@ -189,12 +189,21 @@ listing loses its descriptions, so those skills cannot trigger. A cloud session
 on 2026-11-03 listed eight `anthropic-skills:` entries by name only.
 The Windows desktop settings carry the same value.
 
-`env.CLAUDE_CODE_AUTO_COMPACT_WINDOW` (`200000`) makes a cloud session
-auto-compact at 200k tokens. Without it, `opus` in a cloud container gets a 1M
-window and auto-compacts only at 784k. On 2026-12-14, 18 sessions that one
-session started ran to as much as 777k. On each call they re-read the whole
-context ($668 API-equivalent, 1.84B cache-read tokens), and the fleet's written
-"past ~150k, hand off" rule did not stop them.
+`env.CLAUDE_CODE_AUTO_COMPACT_WINDOW` (`400000`) makes a cloud session
+auto-compact at 304k tokens: Claude Code compacts at 0.8 x (window - 20,000).
+Without it, `opus` in a cloud container gets a 1M window and auto-compacts only
+at 784k. On 2026-12-14, 18 sessions that one session started ran to as much as
+777k. On each call they re-read the whole context ($668 API-equivalent, 1.84B
+cache-read tokens), and the fleet's written "past ~150k, hand off" rule did not
+stop them.
+
+The compact point must stay above what a session starts with. The first value,
+`200000`, compacted at 144k. A scheduled task that attaches the 19 fleet repos
+starts at about 157k, and its instruction files are sent again after each
+compaction, so every compaction rebuilt past the point. On 2026-12-19 the Fleet
+worker died that way 3.5 minutes in, on its third compaction in a row
+("Autocompact is thrashing"). `scripts/test_generate_skills_lock.py` records the
+largest task start (160k) and fails when the compact point is not above it.
 
 Both groups use `startup|resume|fork`: since Claude Code
 [2.1.214](https://github.com/anthropics/claude-code/releases/tag/v2.1.214) a

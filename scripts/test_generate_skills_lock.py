@@ -13934,12 +13934,50 @@ def test_setup_script_doubles_the_skill_listing_budget():
     assert _documented_settings()["skillListingBudgetFraction"] == 0.02
 
 
-def test_setup_script_compacts_cloud_sessions_at_200k():
+# Claude Code compacts a session at 0.8 x (window - 20,000) tokens: 784,000 of
+# the 1M window a cloud `opus` session gets, which is the figure those
+# sessions' records show.
+_COMPACT_RESERVE_TOKENS = 20_000
+
+# The largest context a scheduled task STARTS with, before its first tool
+# call. The tasks that attach the 19 fleet repos (Fleet worker, Loop worker,
+# Memory promotion) started at about 157,000 tokens on 2026-12-19; this is
+# that figure rounded up. Raise it when a task's start grows.
+_LARGEST_TASK_START_TOKENS = 160_000
+
+# Sessions PR 256 set the window for ran to 500,000-777,000 tokens.
+_RUNAWAY_SESSION_TOKENS = 500_000
+
+
+def _compact_point(window: int) -> int:
+    return (window - _COMPACT_RESERVE_TOKENS) * 4 // 5
+
+
+def _documented_compact_window() -> int:
+    return int(_documented_settings()["env"]["CLAUDE_CODE_AUTO_COMPACT_WINDOW"])
+
+
+def test_setup_script_compacts_cloud_sessions_at_a_400k_window():
     # Cloud `opus` sessions get a 1M window that auto-compacts only at 784k;
-    # the fleet hands off past ~150k, so compaction must start near there.
+    # the fleet hands off past ~150k, so compaction must start well before a
+    # session grows the way the 2026-12-14 ones did.
     env = _documented_settings()["env"]
-    assert env == {"CLAUDE_CODE_AUTO_COMPACT_WINDOW": "200000"}
-    assert 100000 <= int(env["CLAUDE_CODE_AUTO_COMPACT_WINDOW"]) <= 250000
+    assert env == {"CLAUDE_CODE_AUTO_COMPACT_WINDOW": "400000"}
+    assert _compact_point(1_000_000) == 784_000
+    assert _compact_point(_documented_compact_window()) == 304_000
+    assert _compact_point(_documented_compact_window()) < _RUNAWAY_SESSION_TOKENS
+
+
+def test_cloud_compact_point_is_above_the_largest_task_start():
+    # At a 200000 window the compact point was 144,000, below what a 19-repo
+    # scheduled task starts with. Its instruction files are sent again after
+    # every compaction, so each one rebuilt past the point and the run died on
+    # the third in a row ("Autocompact is thrashing", Fleet worker,
+    # 2026-12-19, 3.5 minutes in).
+    assert _compact_point(_documented_compact_window()) > _LARGEST_TASK_START_TOKENS
+    # The value that thrashed must fail this check, or the check proves nothing.
+    assert _compact_point(200_000) == 144_000
+    assert _compact_point(200_000) <= _LARGEST_TASK_START_TOKENS
 
 
 def _owner_block(hook_dir: Path = None) -> str:

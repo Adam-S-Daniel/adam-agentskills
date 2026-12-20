@@ -62,6 +62,12 @@ no backfill is planned; the file adds the fields git does not capture.
 
 ---
 
+## 2026-12-19 — adam-anything-anywhere/scheduled-task-setup — edit
+- Motivation: the "session you start" bullet said a cloud session compacts only near 200k, which was wrong: the setup compacted at 144k then (0.8 x (200000 - 20000)) and compacts at 304k after the window moved to 400000, because at 144k a scheduled task attaching 19 repos started above its compact point and died ("Autocompact is thrashing", 2026-12-19). Correction class `contradiction`
+- Change: the bullet's last sentence now says a cloud session compacts "only well past that line" (the ~150k handoff line) instead of stating a figure, which lives in scripts/cloud-env-setup.sh and its test; plugin 1.4.4 -> 1.4.5
+- Eval: last run on an earlier text `20261214T190531Z`, fixture `evals/scheduled-task-setup/daily-merged-pr-summary`: with_skill objective 7/7, without_skill 3/7 (1 trial per arm, Sonnet arms). Not re-run: metered runs are frozen, and the explorer shows no run on the current text. The fixture does not exercise this bullet
+- Outcome: pending review
+
 ## 2026-12-16 — adam-anything-anywhere/scheduled-task-setup — edit
 - Motivation: the 2026-12-14 fleet CI and routines run started 18 Opus cloud sessions with open-ended "own every item" prompts; 17 of 18 passed 150k context and 11 passed 400k (up to 777k), $668 API-equivalent, mostly cache reads, because every PR event, check-in and owner reply re-read the whole context. Adam picked this fix on 2026-12-16
 - Change: description now names starting another session with create_session; new bullet: a session you start gets one bounded job, a ~150k handoff line in its prompt, later measurement in a fresh-session scheduled task, and owner decisions answered in a fresh session; plugin 1.4.3 -> 1.4.4. The same PR sets the cloud auto-compact window to 200k in scripts/cloud-env-setup.sh

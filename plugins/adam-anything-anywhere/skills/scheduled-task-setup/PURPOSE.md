@@ -77,3 +77,8 @@ context"), also in `_agent-guidance`'s base.md, which those sessions did not
 follow. The owner chose this fix, with the 200k cloud auto-compact window,
 on 2026-12-16.
 
+On 2026-12-19 the cloud window moved from 200000 to 400000: the 200000
+window made 19-repo scheduled tasks thrash (they started above their compact
+point and died). The compact point is 0.8 x (window - 20,000), so 144,000
+tokens before and 304,000 after. SKILL.md no longer states the figure; it
+lives in `scripts/cloud-env-setup.sh` and its test.

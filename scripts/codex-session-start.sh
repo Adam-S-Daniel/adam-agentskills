@@ -95,10 +95,19 @@ while IFS= read -r root; do
     # from Codex still reaches the hook's own trap through the forward below.
     # Trap first, so a signal that lands before $! is known cannot kill the
     # launcher by default action and orphan the hook.
+    # A signal that lands after the fork but before `hook_pid=$!` has run finds
+    # no pid to forward to: the trap only records it, and the check right after
+    # the assignment forwards it, so the hook's own trap still runs.
     hook_pid=
-    trap '[[ ${hook_pid:-} =~ ^[0-9]+$ ]] && (( hook_pid > 1 )) && { kill -TERM "$hook_pid" 2>/dev/null; { wait "$hook_pid"; } 2>/dev/null; }; exit 0' HUP INT TERM
+    got_signal=
+    trap 'got_signal=1; [[ ${hook_pid:-} =~ ^[0-9]+$ ]] && (( hook_pid > 1 )) && { kill -TERM "$hook_pid" 2>/dev/null; { wait "$hook_pid"; } 2>/dev/null; exit 0; }' HUP INT TERM
     FLEET_GUIDANCE_OWNER=1 "$BASH" "$script" </dev/null &
     hook_pid=$!
+    if [[ -n "$got_signal" ]] && [[ $hook_pid =~ ^[0-9]+$ ]] && (( hook_pid > 1 )); then
+      kill -TERM "$hook_pid" 2>/dev/null
+      { wait "$hook_pid"; } 2>/dev/null
+      exit 0
+    fi
     { wait "$hook_pid"; } 2>/dev/null
     trap - HUP INT TERM
     # Then one best-effort guidance-load record (surface "codex"). It prints

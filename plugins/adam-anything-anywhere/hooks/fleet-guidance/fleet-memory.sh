@@ -112,6 +112,21 @@
 # two delivery stamps. --codex-cloud mode writes the same line from the same
 # payload bytes.
 #
+# LAYOUT POINTER
+# --------------
+# The Claude Code block also opens, straight after the BEGIN marker, with one
+# HTML comment giving the block's line count (BEGIN to END, both counted) and
+# saying the check value is its last line before the END marker:
+#   <!-- fleet-guidance-layout: this block is <N> lines, BEGIN to END marker; ... -->
+# It is for a session that reads the file by hand: a partial read (`head -400`,
+# a line-limited Read) of a block whose check line sits near line 500 misses it
+# and then reports `check: none` (a Claude Duet thread did, 2026-12-16). Loaded
+# memory strips HTML comments, so a session that loaded the file pays nothing.
+# The check value stays on the last line. Codex destinations do not get it:
+# Codex loads HTML comments as text. A same-version Claude block that lacks
+# the pointer is rewritten with it, keeping the higher stamp, as for the check
+# line. No check value, no pointer.
+#
 # CODEX CLOUD MODE
 # ----------------
 # `--codex-cloud` is called directly from environment setup and maintenance.
@@ -1191,14 +1206,18 @@ read_installed_metadata() {
         inside && /^<!-- fleet-guidance-version: / && !v { v=$0 }
         inside && /^<!-- fleet-guidance-delivered: / && !d { d=$0 }
         inside && c != "" && $0 == c { k=1 }
-        END { print v; print d; print (k ? 1 : 0) }
+        inside && /^<!-- fleet-guidance-layout: / { l=1 }
+        END { print v; print d; print (k ? 1 : 0); print (l ? 1 : 0) }
     ' "$dest" 2>/dev/null)" || raw=""
     existing_version="${raw%%$'\n'*}"
     rest="${raw#*$'\n'}"
     existing_delivered="${rest%%$'\n'*}"
+    rest="${rest#*$'\n'}"
     existing_check_present=0
-    [ "${rest#*$'\n'}" != 1 ] || existing_check_present=1
+    [ "${rest%%$'\n'*}" != 1 ] || existing_check_present=1
     [ -n "$check" ] || existing_check_present=1
+    existing_layout_present=0
+    [ "${rest#*$'\n'}" != 1 ] || existing_layout_present=1
     if [[ "$existing_version" == '<!-- fleet-guidance-version: '*" -->" ]]; then
         existing_version="${existing_version#<!-- fleet-guidance-version: }"
         existing_version="${existing_version% -->}"
@@ -1241,9 +1260,12 @@ update_stamp_only() {
 # the reason and returns non-zero, having
 # changed nothing at that destination.
 install_to() {
-    local dest="$1" label="$2" tmp dir target block_stamp="$delivered"
+    local dest="$1" label="$2" tmp rest dir target block_stamp="$delivered" layout=0 lines
     INSTALL_STATE=""
     RECEIPT_SOURCE=""
+    # The layout pointer (see LAYOUT POINTER in the header): Claude Code only,
+    # and only when there is a check line to point at.
+    [ "$dest" = "$CLAUDE_DEST" ] && [ -n "$check" ] && layout=1
 
     # The parent directory: created for Claude Code exactly as it always was,
     # and a no-op for Codex, whose directory had to exist for this destination
@@ -1273,7 +1295,9 @@ install_to() {
             return 1
         fi
         read_installed_metadata "$target"
-        if [ "$existing_version" = "$version" ] && [ "$existing_check_present" -eq 1 ]; then
+        [ "$layout" -eq 1 ] || existing_layout_present=1
+        if [ "$existing_version" = "$version" ] && [ "$existing_check_present" -eq 1 ] &&
+            [ "$existing_layout_present" -eq 1 ]; then
             if ! stamp_gt "$delivered" "$existing_delivered"; then
                 INSTALL_STATE="current"
                 return 0
@@ -1293,9 +1317,10 @@ install_to() {
             record_failure "could not write $dest"
             return 1
         elif [ "$existing_version" = "$version" ]; then
-            # Same content, but the block lacks this payload's check line (a
-            # hook without the line wrote it). Rewrite it whole, and never lower
-            # the ordering key: the higher of the two stamps is recorded.
+            # Same content, but the block lacks this payload's check line or
+            # the layout pointer (an older hook wrote it). Rewrite it whole, and
+            # never lower the ordering key: the higher of the two stamps is
+            # recorded.
             if stamp_gt "$existing_delivered" "$delivered"; then
                 block_stamp="$existing_delivered"
             fi
@@ -1316,13 +1341,33 @@ install_to() {
     fi
     [ -s "$tmp" ] && printf '\n' >> "$tmp"
 
+    # Everything after the BEGIN marker (and the pointer) goes to a second
+    # temporary first, so the pointer can give the finished block's length.
+    # With a check line every line of it ends in a newline, so wc -l counts
+    # them all; the BEGIN marker and the pointer add two.
+    new_tmp "$dir" || { record_failure "mktemp failed for $dest"; return 1; }
+    rest="$TMP_PATH"
     {
-        printf '%s\n' "$BEGIN_MARK" &&
         printf '<!-- fleet-guidance-version: %s -->\n' "$version" &&
         printf '<!-- fleet-guidance-delivered: %s -->\n' "$block_stamp" &&
         emit_payload &&
         emit_check_line &&
         printf '%s\n' "$END_MARK"
+    } > "$rest" 2>/dev/null || {
+        record_failure "could not assemble the guidance block for $dest"
+        return 1
+    }
+    if [ "$layout" -eq 1 ]; then
+        lines="$(wc -l < "$rest" 2>/dev/null | tr -d ' ')"
+        case "$lines" in ""|*[!0-9]*) layout=0 ;; *) lines=$((lines + 2)) ;; esac
+    fi
+
+    {
+        printf '%s\n' "$BEGIN_MARK" &&
+        if [ "$layout" -eq 1 ]; then
+            printf '<!-- fleet-guidance-layout: this block is %s lines, BEGIN to END marker; the fleet-guidance check value is its last line before the END marker, so read to the end -->\n' "$lines"
+        fi &&
+        cat "$rest"
     } >> "$tmp" 2>/dev/null || {
         record_failure "could not assemble the guidance block for $dest"
         return 1

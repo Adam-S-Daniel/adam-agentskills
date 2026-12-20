@@ -14632,7 +14632,7 @@ def test_launcher_runs_origin_main_not_the_checked_out_branch(tmp_path):
     proc, runs, commit, launcher_sha = _run_launcher(
         tmp_path, checkout=True, curl_body="#!/bin/bash\nexit 99\n")
     assert proc.returncode == 0, proc.stderr
-    assert runs == [f"main 2 checkout {commit} {launcher_sha}"]
+    assert runs == [f"main 3 checkout {commit} {launcher_sha}"]
     assert "cloud-env-setup: exited nonzero" in proc.stdout
 
 

@@ -170,14 +170,31 @@ fi
 
 if [ -n "${LAUNCH_WSL_CLAUDE_DRY_RUN:-}" ]; then
   # Test hook: print the exact argv wt.exe would receive, one per line, and
-  # stop before launching. The real launch backgrounds wt.exe with `&` and
-  # `disown`s it, which makes the resulting process undeterministic to wait
-  # on from a test; this prints the already-escaped argv instead so the
-  # escaping can be asserted on deterministically.
+  # stop before launching, so the escaping can be asserted on.
   printf '%s\n' "${wt_args[@]}"
   exit 0
 fi
 
+# Wait, with a limit, for wt.exe to return: "Launched" is printed only on its
+# exit 0. Returning at once also loses the launch in a shell that kills its
+# background processes when a command ends. A wt.exe still running at the limit
+# is left alone and reported as unconfirmed.
+WAIT_SECONDS="${LAUNCH_WSL_CLAUDE_WAIT_SECONDS:-10}"
 "${wt_args[@]}" &
-disown 2>/dev/null || true
+wt_pid=$!
+for ((tick = 0; tick < WAIT_SECONDS * 10; tick++)); do
+  [ -n "$(jobs -rp)" ] || break
+  sleep 0.1
+done
+if [ -n "$(jobs -rp)" ]; then
+  disown 2>/dev/null || true
+  echo "Unconfirmed: wt.exe had not returned after ${WAIT_SECONDS}s ($MODE, ${DISTRO}:${DIR}). Check for the new tab."
+  exit 0
+fi
+wt_status=0
+wait "$wt_pid" || wt_status=$?
+if [ "$wt_status" -ne 0 ]; then
+  echo "wt.exe failed (exit $wt_status): Claude was not launched." >&2
+  exit 1
+fi
 echo "Launched detached Claude ($MODE) in ${DISTRO}:${DIR}"

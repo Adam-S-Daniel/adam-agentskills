@@ -5,13 +5,10 @@ raise that bundle's declared version above its value at the PR base.
 Why this exists
 ----------------
 `claude plugin update` gates ONLY on the declared `version` string (ADR 0009,
-docs/decisions/0009-bump-bundle-versions-on-every-release.md). Every bundle
-has shipped `1.0.0` since the field was introduced, so `update` has never
-been able to fire for any consumer of this registry — however many commits a
-bundle's content moves. This script does not decide what a bundle's next
-version SHOULD be; a maintainer still picks that, as always. It only refuses
-to let a content change land with no version movement at all, because that is
-the one property `update` actually depends on.
+docs/decisions/0009-bump-bundle-versions-on-every-release.md). A content change that leaves it alone never
+reaches a consumer through `update`. This script does not decide what a
+bundle's next version SHOULD be; a maintainer still picks that. It only refuses
+to let a content change land with no version movement at all.
 
 What "changed" means
 ---------------------

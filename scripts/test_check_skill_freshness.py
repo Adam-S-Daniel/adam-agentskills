@@ -7,7 +7,6 @@ Run with the repo's runner:
     python3 -m pytest scripts/test_check_skill_freshness.py -q
 """
 
-import json
 import os
 import subprocess
 import sys

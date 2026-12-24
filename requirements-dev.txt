@@ -52,11 +52,6 @@ jsonschema==4.26.0
 # The runner for every suite in the repo. AGENTS.md is emphatic that
 # `python3 scripts/test_<x>.py` asserts nothing, so pytest is not optional
 # tooling here — it is the only thing that runs the tests at all.
-#
-# Previously the one unpinned name in CI, left to resolve to whatever was
-# newest at job time. 9.1.1 was published 2026-06-19, which clears the
-# cooling-off, and was still the newest release when it was pinned, so pinning
-# it changed no version CI was already resolving to.
 pytest==9.2.0
 
 # ci.yml's `pytest` and `pytest-windows` jobs both pass `-n auto`, so the

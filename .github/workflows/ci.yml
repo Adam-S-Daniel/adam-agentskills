@@ -13,34 +13,17 @@ on:
             auto_merge_enabled, auto_merge_disabled]
   push:
     branches: [main]
-  # The schedule above is the only trigger for `skills-conformance`, and until
-  # this line there was no way to fire it by hand: every fix to a job nobody
-  # can start waits for the next cron before anyone learns whether it worked,
-  # which is a 24-hour edit-test loop on the one job whose verdict can change
-  # with no commit in this repo at all. A manual run still does NOT file the
-  # tracking issue — that step is gated on `event_name == 'schedule'` — so
-  # dispatching is a probe, not a way to open issues.
+  # The scheduler dispatches this workflow daily (.github/scheduler.yml), and
+  # only skills-conformance does work on those runs. A hand dispatch runs every
+  # job and does not file the tracking issue, so it is a probe.
   #
-  # SAFE ONLY BECAUSE THIS WORKFLOW HAS NO `concurrency:` BLOCK, and that is a
-  # standing constraint rather than an observation. `pytest-windows` becomes a
-  # REQUIRED status check on this repo's default branch once the repo-settings
-  # ruleset for it lands (declared in repo-settings' fleet.yml; until then this
-  # repo has no ruleset and nothing is required), and a dispatch can
-  # re-fire on a head sha a PR is already using, producing a second run for the
-  # same context + sha. That is only harmless while nothing can CANCEL one of
-  # them: GitHub picks non-deterministically between a cancelled run and a
-  # successful one for the same context + sha, and when cancelled wins the
-  # merge API returns `405 Required status check "pytest-windows" is
-  # cancelled`, which nothing overrides — not auto-merge, not an explicit merge
-  # call — and every open PR wedges with no failing check to point at. With no
-  # concurrency group there is no cancellation to lose to.
-  #
-  # So: never add a `concurrency:` block to this workflow, at either level,
-  # while it publishes a required context. `cancel-in-progress: false` is not
-  # the escape hatch it looks like — GitHub still keeps only the in-progress
-  # run plus the latest pending one per group and cancels the other pending
-  # duplicates. scripts/test_ci_workflow.py parses this file and fails if one
-  # appears.
+  # Never add a `concurrency:` block to this workflow, at either level. It
+  # publishes required contexts, and a dispatch can start a second run on a
+  # head sha a PR is using. When a cancelled run wins the sha, the merge API
+  # returns `405 Required status check ... is cancelled` and every open PR
+  # wedges with no failing check. `cancel-in-progress: false` does not help:
+  # GitHub still cancels older pending runs in the group.
+  # scripts/test_ci_workflow.py fails if a block appears.
   workflow_dispatch:
 
 permissions:
@@ -237,10 +220,9 @@ jobs:
       - name: Check skills.lock still describes the current bundle
         run: python3 scripts/generate_skills_lock.py --check-current
       # ADR 0009 (docs/decisions/0009-bump-bundle-versions-on-every-release.md):
-      # `claude plugin update` gates ONLY on the declared `version` string, and
-      # every bundle has shipped `1.0.0` forever — so a content change that
-      # never bumps it is invisible to that command forever, no matter how far
-      # the bundle moves. This step is the enforcement half: it fails when a
+      # `claude plugin update` gates ONLY on the declared `version` string, so a
+      # content change that never bumps it is invisible to that command.
+      # This step is the enforcement half: it fails when a
       # PR touches files under plugins/<bundle>/ without also raising that
       # bundle's version (in BOTH plugin.json and .claude-plugin/plugin.json)
       # above its value at the PR base.
@@ -279,7 +261,7 @@ jobs:
     runs-on: ubuntu-latest
     # Raised from the workflow-level default for the last step alone, which
     # opens a tracking issue when the SCHEDULED run fails. Only this job gets
-    # it; the other four keep the read-only default.
+    # it.
     permissions:
       contents: read
       issues: write
@@ -382,31 +364,18 @@ jobs:
           # that test skips; with full history it passes. Same reason the
           # consistency job above needs it. Do not shorten this.
           fetch-depth: 0
-      # DOCS-ONLY EARLY SKIP, in-job on purpose. `pytest-windows` is a REQUIRED
-      # status check once the repo-settings ruleset lands, so a `paths:` filter on the trigger would leave that
-      # context missing — pending forever — on any PR the filter excludes;
-      # test_ci_reports_on_every_pull_request guards the trigger, and this step
-      # is where the salience decision is allowed to live instead. The check
-      # still reports on every PR; a docs-only one just reports in runner-boot
-      # time instead of the several minutes the Windows suite costs.
+      # DOCS-ONLY EARLY SKIP, in-job on purpose. `pytest` and `pytest-windows`
+      # are required checks, so a `paths:` filter on the trigger would leave
+      # their contexts pending forever on any PR it excludes. A docs-only PR or
+      # push to `main` still reports, in runner-boot time. Every other event
+      # runs in full, and so does a range that cannot be read.
       #
-      # A push to `main` is judged the same way, on before..sha (the owner's
-      # decision of 2026-12-14; 2 of the 24 pushes in the two weeks before it
-      # were docs-only). Every other event runs in full, and so does a range
-      # that cannot be read: an empty or all-zero base (a branch-creating
-      # push) or a failed diff.
-      #
-      # The inert list is an ALLOWLIST and the polarity fails open: the suites
-      # run in full unless EVERY changed file matches. Measured 2026-08-31
-      # before this landed: no suite this job runs reads any inert path — the
-      # citation meta-test (test_every_test_this_repo_cites_by_name_exists)
-      # scans only tracked *.py/*.sh. Tests have since started reading README.md,
-      # docs/skill-impact.md, docs/multi-repo-delivery.md and docs/decisions/,
-      # so those run the suites (`read_docs`). plugins/**/*.md is deliberately
-      # NOT inert: SKILL.md and PURPOSE.md feed the digests and lock checks.
-      # scripts/test_ci_workflow.py pins this step byte-identical across both
-      # pytest jobs, pins the regex, and executes the body against fixture
-      # repos in both directions — change the list there and here together.
+      # The inert list is an ALLOWLIST that fails open: the suites run unless
+      # EVERY changed file matches. `read_docs` names the inert-pattern docs
+      # that tests read. plugins/**/*.md is NOT inert: SKILL.md and PURPOSE.md
+      # feed the digests and lock checks. scripts/test_ci_workflow.py pins this
+      # step byte-identical across both pytest jobs and runs its body against
+      # fixture repos, so change the list there and here together.
       - name: Decide whether the suites need to run
         id: salient
         env:
@@ -612,42 +581,15 @@ jobs:
           echo "base=$base" >> "$GITHUB_ENV"
           python3 -I "$d/check.py" --base "$base" \
             --head "$HEAD_SHA" --pr-json "$d/pr.json" --open-prs "$d/open.json"
-      # DELIBERATELY REPO-WIDE — do not narrow this back to one directory.
-      # Three suites (scripts/test_check_skills.py, test_generate_skills_lock.py,
-      # test_check_agent_plugins.py — 157 tests) once existed while this job ran
-      # only the sync-skills directory (since retired, ADR 0014), so they
-      # executed NOWHERE for three PRs.
-      # Every target is a DIRECTORY rather than a file precisely so a new
-      # scripts/test_*.py, or a new skills/<skill>/tests/ dir, is picked up with
-      # no edit here and cannot silently go unrun again.
+      # Every target is a DIRECTORY, so a new scripts/test_*.py, or a new test
+      # under a skill's tests/ or scripts/, runs with no edit here. Do not list
+      # files. Nothing here installs `pypdf`: extract_pdf_context.py may exit on
+      # that missing import only in main(), because an import-time exit aborts
+      # the whole run.
       #
-      # The same failure then recurred one directory over, which is why there is
-      # a third target: the 12 tests in
-      # plugins/adam-non-coding-local/skills/rename-pdfs/scripts/test_extract_pdf_context.py
-      # ran NOWHERE, sitting in a skill's scripts/ dir and so matching neither
-      # of the first two. The reason recorded here previously — that they need
-      # the heavy optional `pypdf` — was wrong: all 12 exercise find_dates(), a
-      # pure regex date parser, and not one of them imports pypdf. What actually
-      # kept them out was an import-time sys.exit(2) in extract_pdf_context.py's
-      # `except ImportError` for pypdf, which does not fail a single file — it
-      # aborts the entire run with `INTERNALERROR ... caught unexpected
-      # SystemExit`, measured by widening the glob without touching it. That
-      # exit now happens in main(), so nothing here needs pypdf: do not add it
-      # to the pip line above.
-      #
-      # This job is also where the FEDERATED (multi-registry) lock path is
-      # covered — the lock steps in the consistency job cannot cover it, because
-      # this repo's own skills.lock has no `sources` yet.
+      # This step also covers the federated (multi-registry) lock path:
       # scripts/test_generate_skills_lock.py builds `file://` fixture registries
-      # in tmp, generates a federated lock against them, and runs `--check`,
-      # `--check-current` and the bootstrap hook end to end (SKILLS_BOOTSTRAP_FORCE
-      # with a scratch HOME) — no network, no sibling clone. Deliberately a test
-      # rather than a separate CI job: the fixture registries, the scratch-HOME
-      # discipline (`_run_hook` REFUSES to run without a tmp home) and the verdict
-      # parsing all already exist there, so a job would be a second, drifting copy
-      # of them; and this step targets a DIRECTORY, so a new federated test is
-      # picked up with no edit here — which a hand-listed job is exactly what
-      # this comment's opening paragraph says goes wrong.
+      # and runs the generator and the bootstrap hook against them.
       - name: Run every test suite in the repo
         if: steps.salient.outputs.run == 'true'
         run: python3 -m pytest scripts/ plugins/*/skills/*/tests/ plugins/*/skills/*/scripts/ -q -rfEs -n auto --durations=25
@@ -722,47 +664,15 @@ jobs:
           python3 -I "$d/check.py" --base "$base" \
             --head "$HEAD_SHA" --pr-json "$d/pr.json" --open-prs "$d/open.json"
 
-  # The same suites on Windows, because until #98 they could not run there at
-  # all — 72 failures, every one of them a platform fault rather than a real
-  # defect, on the machine most of these skills exist to run on. Three of the
-  # causes were in the SHIPPED code, not the tests: the bootstrap hook framed
-  # its python<->bash handoff with os.linesep and so reported a bogus "framing
-  # error" on every Windows session, generate_skills_lock.py digested a
-  # CRLF rendering of the pinned ref, and the vendored schema failed its own
-  # integrity check on every Windows clone. A Linux-only CI could not see any
-  # of that, and #92 was opened because of a Windows failure this lane is what
-  # would have caught.
+  # The same suites on Windows, where most of these skills run. A Linux-only CI
+  # cannot see platform faults such as CRLF line endings or os.linesep.
   #
-  # A SEPARATE JOB rather than a `matrix` on the one above, deliberately: a
-  # matrix renames the existing check to `pytest (ubuntu-latest)`, and a
-  # required status check that changes context name blocks every open PR until
-  # the ruleset in repo-settings is updated to match. This adds a context, it
-  # renames none.
-  #
-  # That hypothetical is this job's own situation: `pytest-windows` is a
-  # required status check on this repo's default branch once the repo-settings
-  # ruleset lands (declared in repo-settings' fleet.yml). So the job id
-  # `pytest-windows` is a published contract, and the job that carries it must
-  # stay free of anything that renames its context — a `name:`, a `matrix` —
-  # or that could leave the context unreported on a PR: a `paths:` filter on
-  # the trigger, or a `concurrency:` block at either level, which lets a
-  # cancelled run win the sha and wedge the merge API.
-  # scripts/test_ci_workflow.py asserts all of that against this file, parsed.
-  #
-  # That is why the suite runs HERE, under another id, and `pytest-windows`
-  # (the next job) only stands for it. One Windows job took a median 688 s,
-  # against 186 s for the same suite on ubuntu: about four times the
-  # worker-seconds per test, on runners whose 4 CPUs `-n auto` already fills,
-  # so more workers cannot help and more machines can. The matrix splits the
-  # suite over four of them. A matrix leg reports as
-  # `pytest-windows-shard (N)`, which no ruleset names, so these legs are not
-  # required checks; the gate job is, and it fails unless every leg succeeded.
-  #
-  # conftest.py reads the two variables below and keeps the tests whose node
-  # id hashes to this leg's index. It refuses a value it cannot use, so a leg
-  # cannot go green having selected nothing. `fail-fast: false` lets every leg
-  # finish, so one red leg does not hide what the others would have found.
-  # The matrix list and PYTEST_SHARD_TOTAL must agree; a test pins that.
+  # A separate job, not a `matrix` on `pytest`: a matrix would rename that
+  # required context. The suite runs here, under another id, split over four
+  # machines: one Windows job takes about four times ubuntu's worker-seconds,
+  # and `-n auto` already fills a runner's 4 CPUs. The legs report as
+  # `pytest-windows-shard (N)`, which no ruleset names. The required
+  # `pytest-windows` job below stands for them.
   pytest-windows-shard:
     if: (github.event_name != 'schedule' && github.actor != 'asd-fleet-workflow-scheduler[bot]')
     runs-on: windows-latest
@@ -852,25 +762,10 @@ jobs:
             exit 1
           fi
       # -rfEs (here and in the ubuntu job) lists every skipped test and its
-      # reason in the log, so "this test ran on Windows" is readable from the
-      # run rather than inferred from a skip count. It must be -rfEs, not -rs:
-      # -r REPLACES pytest's default `fE`, so a bare -rs drops failures and
-      # errors from the short summary (observed on run 35949072744).
-      #
-      # -n auto (pytest-xdist, pinned in requirements-dev.txt) spreads the
-      # suite over one worker per CPU. Both hosted runners have 4 CPUs, so on
-      # them it is the same as -n 4. It must stay in both jobs' step together:
-      # scripts/test_ci_workflow.py pins the two run lines equal, so an edit
-      # to one that misses the other fails the suite rather than drifting.
-      # skills-evals uses the same -n auto/-rfEs flags and shared pytest/xdist
-      # pins through test/run_tests.py --jobs auto; its wrapper preserves the
-      # run-wide memory guard and collection cross-check. See the merged
-      # skills-evals PR 183:
-      # https://github.com/Adam-S-Daniel/skills-evals/pull/183.
-      #
-      # --durations=25 (both jobs) prints the 25 slowest tests after the run.
-      # The Windows lane costs about four times ubuntu's worker-seconds per
-      # test and its log held only dots, so nothing said where the time went.
+      # reason in the log. It must be -rfEs, not -rs: -r REPLACES pytest's
+      # default `fE`, so a bare -rs drops failures and errors from the short
+      # summary. -n auto and --durations=25 must match in both jobs:
+      # scripts/test_ci_workflow.py pins the two run lines equal.
       - name: Run every test suite in the repo
         if: steps.salient.outputs.run == 'true'
         run: python3 -m pytest scripts/ plugins/*/skills/*/tests/ plugins/*/skills/*/scripts/ -q -rfEs -n auto --durations=25
@@ -914,36 +809,17 @@ jobs:
         run: command -v shellcheck >/dev/null || { sudo apt-get update && sudo apt-get install -y shellcheck; }
       - name: Run shellcheck
         run: |
-          # DELIBERATELY REPO-WIDE — do not narrow this back to `setup.sh` plus
-          # `find plugins`. That pair matched .claude/hooks/skills-bootstrap.sh
-          # NEITHER way (it is not setup.sh and it is not under plugins/), so the
-          # riskiest bash in the repo — a SessionStart hook that runs with no
-          # approval prompt on every ephemeral surface and turns skills.lock
-          # fields into git remote URLs and filesystem paths — was never linted
-          # here at all. Same reasoning as the pytest job above: the target is a
-          # TREE, not a list of paths, so a new *.sh added anywhere is picked up
-          # with no edit here and cannot silently go unchecked.
+          # Lint the whole tree, never a list of paths, so a new *.sh anywhere is
+          # covered. The list is printed first so the log shows what was checked.
+          # No `--no-run-if-empty`: an empty match must fail the step. (A comment
+          # line must not open with the linter's own name: it reads such a line
+          # as one of its directives.)
           #
-          # The file list is printed first so the run log shows what was covered.
-          # This step's whole failure mode was coverage nobody could see.
+          # -S error: only errors are reported and fail the step.
           #
-          # No `--no-run-if-empty`, on purpose: if the find ever matches nothing,
-          # the linter exits 1 ("No files specified") instead of passing on an
-          # empty set — a green step that checked nothing is the bug being fixed.
-          # (A comment line here must not open with the linter's own name:
-          # it reads such a line as one of its directives, which is what made
-          # actionlint fail on this file.)
-          #
-          # -S error: warnings are reported but do not fail the step. Errors still fail CI.
-          #
-          # Extensionless shell files matched NEITHER find when this step
-          # globbed only '*.sh'. A git hook cannot carry an extension, so
-          # hooks/pre-push - which this repo's own setup.sh installs as a
-          # global pre-push hook in every clone - was linted nowhere at all.
-          # Same coverage bug as the paragraph above, one layer down. Match
-          # them by SHEBANG rather than by name, and keep them in their own
-          # list so they can be held to a stricter bar without moving the
-          # bar for the existing *.sh files.
+          # Extensionless shell files (bin/claude-credit, .githooks/agent-checks)
+          # are matched by shebang and also held to -S warning, so an unused
+          # variable (SC2034) fails there. The *.sh files are not warning-clean.
           hooks=/tmp/shellcheck-extensionless.txt
           find . -path ./.git -prune -o -type f ! -name '*.*' -print0 > /tmp/noext.z
           while IFS= read -r -d '' f; do
@@ -960,13 +836,6 @@ jobs:
           cat "$targets"
           xargs -a "$targets" shellcheck -S error
 
-          # The extensionless hooks additionally at WARNING level. SC2034
-          # (assigned but never used) is a warning, so -S error alone would
-          # have kept missing the pre-push defect even once the file was in
-          # scope: the lane missed it twice over. Deliberately NOT applied
-          # to *.sh - the repo is not warning-clean there (the SC2088s noted
-          # above), and a lane that fails on unrelated pre-existing warnings
-          # gets muted rather than fixed.
           if [ -s "$hooks" ]; then
             echo "shellcheck (warning level, extensionless hooks only):"
             cat "$hooks"

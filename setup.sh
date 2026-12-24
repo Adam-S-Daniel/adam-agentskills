@@ -44,8 +44,9 @@
 # else's: cleaning up the retired global sync-skills pre-push hook (ADR
 # 0014) — a GLOBAL git config entry a prior run may have left registered,
 # fired in every repo on the machine, now pointing at a script that no
-# longer exists; in WSL, making WSL git read the Windows clones under /mnt/
-# with core.autocrlf=true; converging ~/.claude/settings.json — which
+# longer exists; installing the fleet agent-checks git hooks
+# (ADR 0020); writing the fleet-guidance owner marker; in WSL, making WSL git
+# read the Windows clones under /mnt/ with core.autocrlf=true; converging ~/.claude/settings.json — which
 # registers the owner's PRIVATE marketplace, enables the owner's plugins and
 # sets `syncClaudeAiSkills: false`, turning off that user's claude.ai account
 # skills in their terminals (ADR 0010, ADR 0013), sets
@@ -73,9 +74,10 @@ for arg in "$@"; do
       echo "usage: bash setup.sh [--owner-machine]"
       echo "  (default)        remove the skill links earlier versions made in ~/.agents/skills,"
       echo "                   ~/.agent/skills, ~/.cursor/skills, ~/.gemini and ~/.claude/skills"
-      echo "  --owner-machine  also clean up the retired global sync-skills pre-push hook, set up"
-      echo "                   WSL git for the Windows clones (WSL), write the fleet-guidance owner"
-      echo "                   marker (fleet-guidance/owner under the config dir), install the local Codex"
+      echo "  --owner-machine  also clean up the retired global sync-skills pre-push hook, install"
+      echo "                   the fleet agent-checks git hooks, set up WSL git for the Windows clones"
+      echo "                   (WSL), write the fleet-guidance owner marker"
+      echo "                   (fleet-guidance/owner under the config dir), install the local Codex"
       echo "                   fleet-guidance launcher (fleet-guidance/ under the data dir), converge"
       echo "                   ~/.claude/settings.json, and register the adam-clone-sync"
       echo "                   scheduled task (Windows Git Bash), for the registry owner's own"
@@ -191,27 +193,6 @@ win_remove_link() {
     "[System.IO.Directory]::Delete('$p')" </dev/null >/dev/null 2>&1
 }
 
-# migrate_legacy <home-skills-path> — remove a legacy whole-directory link so
-# we can replace it with a real directory of per-skill links. Removing a
-# symlink/junction never touches the directory it points at.
-migrate_legacy() {
-  local home_skills="$1"
-  if [[ "$PLATFORM" = "windows" ]]; then
-    if win_link_type "$home_skills" >/dev/null; then
-      echo "  MIGRATE  removing legacy reparse point"
-      win_remove_link "$home_skills"
-    fi
-  elif [[ -L "$home_skills" ]]; then
-    echo "  MIGRATE  removing legacy directory symlink"
-    rm "$home_skills"
-  fi
-}
-
-# dedup_claude_code_dir — earlier versions of this script also linked skills
-# into ~/.claude/skills. Claude Code is now served by the marketplace, so remove
-# any links we previously created there to avoid double-loading. Only links that
-# point back into THIS repo (plus a legacy whole-directory link) are removed;
-# real personal skills the user keeps in ~/.claude/skills are left untouched.
 # retired_link_target <path> — echo <path>'s link target; rc 0 only when
 # <path> really is a symlink/junction AND we could read where it points. A
 # regular file or a real directory gives rc 1, and so does a junction MSYS
@@ -306,24 +287,37 @@ sweep_retired_homes() {
   done
 }
 
+# dedup_claude_code_dir — earlier versions of this script also linked skills
+# into ~/.claude/skills. Claude Code is served by the marketplace, so remove
+# any links we previously created there to avoid double-loading. The same rule
+# as the sweep applies: only a link whose target is ours is removed. A legacy
+# whole-directory link is removed when it points anywhere into this checkout
+# (or the retired registry's); when it points somewhere else it is the user's,
+# and is left alone without looking inside. Real personal skills the user
+# keeps in ~/.claude/skills are untouched.
 dedup_claude_code_dir() {
-  local cc="$HOME/.claude/skills"
-  migrate_legacy "$cc"            # legacy whole-directory link at ~/.claude/skills
+  local cc="$HOME/.claude/skills" sd link target printed=0
+  if target="$(retired_link_target "$cc")"; then
+    case "$target" in
+      "$REPO_ROOT"/*|"$RETIRED_REGISTRY_DIR"/*)
+        remove_link "$cc"
+        echo "=== $cc (de-dup: marketplace owns Claude Code) ==="
+        echo "  UNLINK   (legacy whole-directory link)"
+        ;;
+    esac
+    return 0
+  fi
   [[ -d "$cc" ]] || return 0
-  echo "=== $cc (de-dup: marketplace owns Claude Code) ==="
-  local sd link
   for sd in "${SKILL_DIRS[@]}"; do
     link="$cc/$(basename "$sd")"
-    if [[ "$PLATFORM" = "windows" ]]; then
-      if win_link_type "$link" >/dev/null; then
-        echo "  UNLINK   $(basename "$link")"
-        win_remove_link "$link"
-      fi
-    elif [[ -L "$link" ]]; then
-      case "$(readlink "$link")" in
-        "$PLUGINS_DIR"/*) echo "  UNLINK   $(basename "$link")"; rm "$link" ;;
-      esac
+    target="$(retired_link_target "$link")" || continue
+    ours_target "$target" || continue
+    if [[ "$printed" -eq 0 ]]; then
+      echo "=== $cc (de-dup: marketplace owns Claude Code) ==="
+      printed=1
     fi
+    remove_link "$link"
+    echo "  UNLINK   $(basename "$link")"
   done
 }
 
@@ -437,8 +431,8 @@ fi
 # a throwaway HOME. Keep both marker lines.
 if [[ "${OWNER_MACHINE:-0}" != 1 ]]; then
   echo ""
-  echo "Skipped the owner-machine steps (retired global hook cleanup, WSL git for Windows clones,"
-  echo "the fleet-guidance owner marker, the local Codex fleet-guidance launcher,"
+  echo "Skipped the owner-machine steps (retired global hook cleanup, the agent-checks git hooks,"
+  echo "WSL git for Windows clones, the fleet-guidance owner marker, the local Codex fleet-guidance launcher,"
   echo "the ~/.claude/settings.json convergence, the adam-clone-sync scheduled task)."
   echo "On the registry owner's own machines, re-run: bash setup.sh --owner-machine"
 else

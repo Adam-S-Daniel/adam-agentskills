@@ -23,7 +23,6 @@ Run: python3 -m pytest scripts/test_check_plugin_versions.py -q
 """
 
 import json
-import os
 import subprocess
 import sys
 from pathlib import Path

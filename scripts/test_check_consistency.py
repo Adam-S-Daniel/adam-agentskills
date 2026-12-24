@@ -23,7 +23,6 @@ Run: python3 -m pytest scripts/test_check_consistency.py -q
 
 import json
 import os
-import shutil
 import subprocess
 import sys
 from pathlib import Path

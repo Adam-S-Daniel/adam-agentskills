@@ -39,7 +39,7 @@ pyyaml==6.0.4
 
 # check_skills.py parses SKILL.md bodies with a real CommonMark parser rather
 # than a regex.
-markdown-it-py==4.3.0
+markdown-it-py==4.4.0
 
 # check_skills.py distinguishes command/interpreter script positions from other
 # code-block arguments with a shell AST. Published 2023-01-18, past cooling-off.

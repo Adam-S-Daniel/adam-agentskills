@@ -89,7 +89,8 @@ Ask the agent: *"list your available skills and the exact slash command for
 each."* Plugin-namespaced (`/adam-anything-anywhere:finding-unknowns`) is the pass.
 
 **Fail signatures.** Skills missing entirely → the marketplace was never
-installed; run `setup.sh`. Skills present but **bare-named** (`/finding-unknowns`)
+installed; run `/plugin install`, or `setup.sh --owner-machine` on the owner's
+machines. Skills present but **bare-named** (`/finding-unknowns`)
 → they came from `~/.claude/skills/`, not the marketplace, so something
 installed them as directories; check
 `~/.claude/skills/.skills-bootstrap-installed.json`.
@@ -165,8 +166,8 @@ These need no session at all and are the fastest way to catch a regression.
 Every one is a real measurement, not a code reading.
 
 ```bash
-# 1. Surface classification, every legal entrypoint, no session id.
-#    Expect: the 10 remote spellings install, the 16 durable ones skip.
+# 1. Surface classification, a sample of entrypoints, no session id.
+#    Expect: the remote spellings install, `cli` and `ssh-remote` skip.
 for ep in remote remote_mobile remote_cowork ssh-remote cli claude-in-teams; do
   d=$(mktemp -d)
   out=$(env -i PATH="$PATH" HOME="$d" CLAUDE_PROJECT_DIR="$PWD" \

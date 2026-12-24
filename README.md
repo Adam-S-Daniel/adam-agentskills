@@ -79,7 +79,7 @@ plugin contains a symlink.
 
 | Plugin | Default | For | Surfaces |
 | --- | --- | --- | --- |
-| `adam-anything-anywhere` | enabled | general thinking and writing skills, plus a startup hook that installs the fleet guidance and a hook that blocks unmarked GitHub writes | claude.ai web, iOS, Chrome, Desktop, and Claude Code |
+| `adam-anything-anywhere` | enabled | general thinking and writing skills, plus a startup hook that installs the fleet guidance and hooks that block unmarked GitHub writes, disabling a scheduled task and secrets in cloud environment variables | claude.ai web, iOS, Chrome, Desktop, and Claude Code |
 | `adam-coding-anywhere` | enabled | CI, GitHub and skill-delivery skills | Claude Code terminals and cloud sessions |
 | `adam-coding-local` | opt-in | machine-bound coding skills (WSL/Windows homes): settings sync, session and memory management, elevation from WSL | Claude Code on the owner's machines |
 | `adam-non-coding-local` | opt-in; on in Windows, off in WSL/Linux on the owner's machines ([below](#which-bundles-on-which-os)) | PDF and Fastmail skills | the Claude Desktop app's local Cowork |
@@ -224,6 +224,12 @@ is **not** for anyone else's machine:
   and `hook.sync-skills-private-reminder` in `git config --global`) if a
   previous run left it registered — idempotent, and a no-op on a machine that
   never had it ([ADR 0014](docs/decisions/0014-retire-the-account-zip-upload-channel.md));
+- installs the fleet agent-checks git hooks with `scripts/install-agent-hooks.sh`
+  ([ADR 0020](docs/decisions/0020-git-runs-the-checks-from-a-fleet-scoped-config-include.md));
+- writes the empty fleet-guidance owner marker, `fleet-guidance/owner` under the
+  config dir;
+- installs the local Codex fleet-guidance launcher under `fleet-guidance/` in
+  the data dir;
 - in WSL, gives WSL git `core.autocrlf = true` for the Windows clones under
   `/mnt/`: it writes `~/.gitconfig-windows-clones` and adds
   `includeIf.gitdir:/mnt/.path` pointing at it when no include is set (an
@@ -468,8 +474,8 @@ plugins/
     plugin.json                       # Agent Plugins 1.0.0 manifest
     .claude-plugin/plugin.json        # Claude Code plugin manifest
     skills/<skill>/SKILL.md           # one real dir per skill (+ scripts/, tests/, hooks/)
-    hooks/hooks.json                  # adam-coding-local: harness-agnostic hooks (ADR 0017)
-    hooks/claude-code.json            # adam-coding-local: Claude-only hooks (ADR 0018)
+    hooks/hooks.json                  # harness-agnostic hooks (ADR 0017): coding-local, anything-anywhere
+    hooks/claude-code.json            # Claude-only hooks (ADR 0018, 0023): coding-local, anything-anywhere
     bin/claude-credit                 # adam-coding-local: the API-credit lane wrapper
 schemas/                              # vendored Agent Plugins schema (pinned by sha256)
 scripts/                              # checks (consistency, …) and their tests

@@ -25,7 +25,7 @@ section below.
 
 | | laptop (durable machine) | Claude Code on the web (cloud/ephemeral) |
 |---|---|---|
-| what delivers skills | the **marketplace plugin install** — `setup.sh`, `/plugin install adam-coding-anywhere@adam-agentskills` | the **`skills-bootstrap` hook**, from `skills.lock` |
+| what delivers skills | the **marketplace plugin install** — `setup.sh --owner-machine`, `/plugin install adam-coding-anywhere@adam-agentskills` | the **`skills-bootstrap` hook**, from `skills.lock` |
 | where they land | `~/.claude/plugins/` | `~/.claude/skills/<name>/` |
 | scope | **user-level, so cwd-independent** | per session, rebuilt each time |
 | multi-repo session | already works — nothing to do | needs the wiring below |
@@ -92,7 +92,7 @@ Marketplace plugins install at user level, so they are already loaded whatever
 `cwd` is — the multi-repo shape that breaks cloud delivery is not a problem
 there at all. And the hook itself declines to act: on a non-remote entrypoint it
 emits `skills: skipped — durable session (…), marketplace install is
-authoritative` and installs nothing. A laptop that has never run `setup.sh` gets
+authoritative` and installs nothing. A laptop with no marketplace install gets
 no skills, and the fix for that is the marketplace, never the setup script
 below — a laptop has no environment setup script in the first place, because
 that field belongs to a **cloud environment**.
@@ -205,10 +205,10 @@ worker died that way 3.5 minutes in, on its third compaction in a row
 ("Autocompact is thrashing"). `scripts/test_generate_skills_lock.py` records the
 largest task start (160k) and fails when the compact point is not above it.
 
-Both groups use `startup|resume|fork`: since Claude Code
+The `skills-bootstrap` group uses `startup|resume|fork`: since Claude Code
 [2.1.214](https://github.com/anthropics/claude-code/releases/tag/v2.1.214) a
 forked session reports source `fork` instead of `resume`, so
-`startup|resume` leaves it without the bundles and fleet guidance.
+`startup|resume` leaves it without the bundles.
 The `adam-anything-anywhere` plugin's own fleet-guidance hook keeps `fork`
 matched for the same reason, but runs on `resume|fork` with `--keep-installed`:
 it installs only when no fleet block is present, so a resumed session is not
@@ -233,11 +233,9 @@ one is expanded at hook time, by Claude Code, which does set it. Only the outer
 
 ### Where the fleet guidance comes from now
 
-The wiring no longer delivers the fleet guidance: `_agent-guidance` is moving
-the owner-only guidance out of the consumer repos
-([ADR 0043](https://github.com/Adam-S-Daniel/_agent-guidance/blob/main/docs/decisions/0043-the-owner-only-guidance-leaves-the-consumer-repos.md)),
-so there is no per-repo `fleet-memory` hook for it to run, and the `Stop`
-record of which guidance loaded moves to the owner's plugin. The owner
+No consumer repo delivers the fleet guidance
+([ADR 0043](https://github.com/Adam-S-Daniel/_agent-guidance/blob/main/docs/decisions/0043-the-owner-only-guidance-leaves-the-consumer-repos.md)).
+The owner
 gets the guidance from the account-synced `adam-anything-anywhere` plugin
 ([ADR 0023](decisions/0023-deliver-the-fleet-guidance-from-a-plugin-hook-that-fetches-it.md)):
 its SessionStart hook fetches `main`'s HEAD commit and `base.md` and installs
@@ -257,17 +255,21 @@ environment picks it up when its setup cache expires. A test holds the pin to th
 of `fleet-memory.sh` in this repo, so the two move together.
 
 The environment snapshot is cached after setup (about 7 days), so this route
-serves `base.md` as of setup time; the account-synced plugin refreshes it every
-session. "The second reports `current`" holds only when both deliveries carry
-the same digest; a newer plugin copy wins on its stamp and replaces this one. Anyone else's session reads the
+serves `base.md` as of setup time; the third group below refreshes it at each
+startup, and the plugin's hook stands aside while that script exists. "The second
+reports `current`" holds only when both deliveries carry the same digest; a newer
+copy wins on its stamp and replaces the older one. Anyone else's session reads the
 repo stub alone, which is the intended state.
 
-What stays here is two groups, `skills-bootstrap` and the `agent-checks` guard,
-and they are separate GROUPS, not one, because a group carries one `matcher`
-and one `timeout` and they need different ones. `skills-bootstrap` fetches two
-registries and needs its 90 seconds; the guard is a local check and wants 10.
-`exec` is also why they cannot share a command: it replaces the shell, so the
-first hook found would be the only one that ever ran.
+The wiring has three groups, each with its own `matcher` and `timeout`. A
+`SessionStart` group runs `skills-bootstrap`, which fetches two registries and
+needs its 90 seconds. A second `SessionStart` group (`startup` only, 45 seconds)
+runs the fleet-guidance arm script that the setup script writes: it refreshes
+the guidance and, while the temporary experiment in ADR 0023 runs, picks which
+version the session gets. A `PreToolUse` group runs the `agent-checks` guard, a
+local check that wants 10 seconds. The two repo hooks cannot share a command:
+`exec` replaces the shell, so the first hook found would be the only one that
+ever ran.
 
 Things about it that are deliberate:
 

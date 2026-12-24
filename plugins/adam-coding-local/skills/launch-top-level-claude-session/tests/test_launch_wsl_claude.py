@@ -15,15 +15,10 @@ hermetic stubs, so a regression in the actual escaping/quoting logic fails
 these tests:
 
 - launch-wsl-claude.sh: real `bash`, with stub `claude` and `wt.exe`
-  executables placed on PATH and `LAUNCH_WSL_CLAUDE_DRY_RUN=1`. The real
-  launch backgrounds wt.exe with `&` and `disown`s it (so remote-controlled
-  sessions survive the launching shell exiting), which makes the resulting
-  process nondeterministic to wait on from a test — `disown` also detaches
-  it from this shell's job table, so even `wait "$pid"` no longer blocks on
-  it (confirmed by hand: a disowned 1s sleep job returns from `wait`
-  immediately). The dry-run mode sidesteps all of that: it prints the
-  final, already-escaped wt.exe argv, one per line, and exits before ever
-  launching anything.
+  executables placed on PATH. The escaping cases set
+  `LAUNCH_WSL_CLAUDE_DRY_RUN=1`, which prints the final, already-escaped
+  wt.exe argv, one per line, and exits before launching anything. The
+  confirmation cases launch for real against the stand-in wt.exe.
 - launch-wsl-claude.ps1: real `pwsh`, with `wsl.exe`/`wt.exe` PowerShell
   *functions* defined ahead of it in the same session. Functions take
   precedence over external commands of the same bare name (verified by
@@ -285,6 +280,121 @@ def test_sh_prompt_and_prompt_file_are_mutually_exclusive(sh_argv):
     handoff.write_text("x\n")
     proc = sh_argv.raw("--dir", "/home/x/repo", "--prompt", "hi", "--prompt-file", str(handoff))
     assert proc.returncode == 2, proc.stdout + proc.stderr
+
+
+# ---------------------------------------------------------------------------
+# A real (not dry-run) launch: "Launched" only after wt.exe returns 0
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture()
+def sh_launch(sh_argv):
+    """Runs the real .sh script past the dry run, against a stand-in wt.exe."""
+    if sys.platform.startswith("win"):
+        pytest.skip("needs a POSIX userland and a stand-in wt.exe on PATH")
+    # The script asks a Windows shell for the session id before launching.
+    _make_executable_stub(sh_argv.bin_dir / "pwsh.exe", "#!/usr/bin/env bash\necho 1\n")
+
+    def run(wt_body: str, **extra: str) -> subprocess.CompletedProcess:
+        _make_executable_stub(sh_argv.bin_dir / "wt.exe", "#!/usr/bin/env bash\n" + wt_body)
+        env = dict(sh_argv.env, **extra)
+        del env["LAUNCH_WSL_CLAUDE_DRY_RUN"]
+        return subprocess.run(
+            [BASH, str(SH_SCRIPT), "--dir", "/home/x/repo", "--prompt", "hi"],
+            env=env, capture_output=True, timeout=30, **TEXT,
+        )
+
+    return run
+
+
+def test_sh_launch_is_reported_after_wt_exits_zero(sh_launch, sh_argv):
+    record = sh_argv.tmp / "wt-ran"
+    proc = sh_launch(f'echo ran > "{record}"\n')
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "Launched detached Claude" in proc.stdout
+    assert record.read_text() == "ran\n"
+
+
+def test_sh_wt_failure_is_not_reported_as_a_launch(sh_launch):
+    proc = sh_launch("echo 'wt stand-in error' >&2\nexit 1\n")
+    assert proc.returncode == 1, proc.stdout + proc.stderr
+    assert "Launched" not in proc.stdout
+    assert "wt stand-in error" in proc.stderr
+    assert "wt.exe failed (exit 1)" in proc.stderr
+
+
+def test_sh_wt_still_running_is_reported_as_unconfirmed(sh_launch, sh_argv):
+    release = sh_argv.tmp / "release"
+    os.mkfifo(release)
+    # The stand-in closes its output, then blocks until the test releases it.
+    proc = sh_launch(
+        f'exec >/dev/null 2>&1\nread -r _ < "{release}"\n',
+        LAUNCH_WSL_CLAUDE_WAIT_SECONDS="0",
+    )
+    release.write_text("go\n")
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "Unconfirmed" in proc.stdout
+    assert "Launched" not in proc.stdout
+
+
+# Stands in for Start-Process: an object with the members the launchers read.
+_LAUNCH_WRAPPER_PS1 = textwrap.dedent(
+    """\
+    function wsl.exe {
+      $global:LASTEXITCODE = 0
+      Write-Output '/fake/claude/bin/claude'
+    }
+    function Start-Process {
+      param($FilePath, $ArgumentList, [switch] $PassThru)
+      $p = [pscustomobject]@{ Handle = 1; ExitCode = [int] $env:FAKE_WT_EXIT }
+      $p | Add-Member -MemberType ScriptMethod -Name WaitForExit -Value {
+        param($ms) $env:FAKE_WT_EXITED -eq '1'
+      } -PassThru
+    }
+    if ($env:FAKE_SCRIPT -like '*launch-wsl-claude.ps1') {
+      & $env:FAKE_SCRIPT -Dir /home/x/repo -Prompt hi
+    }
+    else { & $env:FAKE_SCRIPT -Dir $env:FAKE_DIR -Prompt hi }
+    """
+)
+
+
+@pytest.mark.parametrize("script", ["launch-wsl-claude.ps1", "launch-claude-session.ps1"])
+@pytest.mark.parametrize(
+    "exit_code, exited, ok, said",
+    [
+        ("0", "1", True, "Launched"),
+        ("1", "1", False, "wt.exe failed (exit 1)"),
+        ("0", "0", True, "Unconfirmed"),
+    ],
+)
+def test_ps1_launch_is_reported_only_after_wt_exits_zero(
+    tmp_path, require_pwsh, script, exit_code, exited, ok, said
+):
+    require_pwsh(PWSH)
+    if sys.platform.startswith("win"):
+        pytest.skip("a Windows CI runner is in session 0, which takes the task route")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    _make_executable_stub(bin_dir / "claude")
+    wrapper = tmp_path / "launch.ps1"
+    wrapper.write_text(_LAUNCH_WRAPPER_PS1)
+    env = dict(
+        os.environ,
+        PATH=f"{bin_dir}{os.pathsep}{Path(PWSH).parent}{os.pathsep}{os.environ['PATH']}",
+        FAKE_SCRIPT=str(SKILL_DIR / "scripts" / script),
+        FAKE_DIR=str(tmp_path),
+        FAKE_WT_EXIT=exit_code,
+        FAKE_WT_EXITED=exited,
+    )
+    proc = subprocess.run(
+        [PWSH, "-NoProfile", "-File", str(wrapper)],
+        env=env, capture_output=True, timeout=60, **TEXT,
+    )
+    output = proc.stdout + proc.stderr
+    assert (proc.returncode == 0) is ok, output
+    assert said in output
+    assert ("Launched" in output) is (said == "Launched")
 
 
 # ---------------------------------------------------------------------------

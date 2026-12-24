@@ -177,7 +177,17 @@ else {
     return
   }
   if ($PrintArgs) { Write-Output $cmdLine; return }
-  Start-Process wt.exe -ArgumentList $cmdLine
+  # Wait, with a limit, for wt.exe to return: "Launched" is printed only on
+  # exit 0. Reading Handle keeps ExitCode readable in Windows PowerShell 5.1.
+  $wtProcess = Start-Process wt.exe -ArgumentList $cmdLine -PassThru
+  $null = $wtProcess.Handle
+  if (-not $wtProcess.WaitForExit(10000)) {
+    Write-Host "Unconfirmed: wt.exe had not returned after 10s ($mode, ${Distro}:${Dir}). Check for the new tab."
+    return
+  }
+  if ($wtProcess.ExitCode -ne 0) {
+    throw "wt.exe failed (exit $($wtProcess.ExitCode)): Claude was not launched."
+  }
 }
 
 Write-Host "Launched detached Claude ($mode) in ${Distro}:${Dir}"

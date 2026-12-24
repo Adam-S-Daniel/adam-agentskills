@@ -62,6 +62,12 @@ no backfill is planned; the file adds the fields git does not capture.
 
 ---
 
+## 2026-12-23 — adam-coding-local/launch-top-level-claude-session — edit
+- Motivation: [adam-agentskills#267](https://github.com/Adam-S-Daniel/adam-agentskills/issues/267): the launchers printed "Launched" and exited 0 without knowing that wt.exe ran; a shell that killed background processes lost the launch. Correction class `wrong-command`
+- Change: the three launchers wait up to 10 s for wt.exe, print "Launched" only on its exit 0, fail on a nonzero exit, and otherwise say the launch is unconfirmed; plugin 2.4.3 -> 2.4.4. SKILL.md is unchanged
+- Eval: none — no eval run: SKILL.md is unchanged and metered runs were not started. The script's tests cover the three outcomes; whether wt.exe returns once the tab is open was not measured on Windows
+- Outcome: pending review
+
 ## 2026-12-19 — adam-anything-anywhere/scheduled-task-setup — edit
 - Motivation: the "session you start" bullet said a cloud session compacts only near 200k, which was wrong: the setup compacted at 144k then (0.8 x (200000 - 20000)) and compacts at 304k after the window moved to 400000, because at 144k a scheduled task attaching 19 repos started above its compact point and died ("Autocompact is thrashing", 2026-12-19). Correction class `contradiction`
 - Change: the bullet's last sentence now says a cloud session compacts "only well past that line" (the ~150k handoff line) instead of stating a figure, which lives in scripts/cloud-env-setup.sh and its test; plugin 1.4.4 -> 1.4.5

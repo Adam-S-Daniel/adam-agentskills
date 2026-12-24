@@ -255,7 +255,7 @@ environment picks it up when its setup cache expires. A test holds the pin to th
 of `fleet-memory.sh` in this repo, so the two move together.
 
 The environment snapshot is cached after setup (about 7 days), so this route
-serves `base.md` as of setup time; the third group below refreshes it at each
+serves `base.md` as of setup time; the second group below refreshes it at each
 startup, and the plugin's hook stands aside while that script exists. "The second
 reports `current`" holds only when both deliveries carry the same digest; a newer
 copy wins on its stamp and replaces the older one. Anyone else's session reads the

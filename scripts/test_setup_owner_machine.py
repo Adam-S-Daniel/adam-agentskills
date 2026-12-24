@@ -625,6 +625,82 @@ def test_a_whole_directory_home_link_is_removed_only_when_it_is_ours(tmp_path):
 
 
 # =================================================================================
+# ~/.claude/skills: only links into this repo are removed, on both platforms
+# =================================================================================
+
+# Answers the two PowerShell commands setup.sh sends, for POSIX symlinks.
+STUB_POWERSHELL = r"""#!/bin/sh
+for cmd; do :; done
+p=${cmd#*\'}
+p=${p%%\'*}
+case "$cmd" in
+  *LinkType*) if [ -L "$p" ]; then echo SymbolicLink; fi ;;
+  *Delete*) rm "$p" ;;
+  *) exit 1 ;;
+esac
+"""
+
+
+def run_on(platform: str, tmp_path: Path) -> subprocess.CompletedProcess:
+    """setup.sh's Unix branch, or its Windows branch with cygpath and
+    powershell.exe stubbed."""
+    if platform == "unix":
+        return run_setup(tmp_path)
+    bin_dir = tmp_path / "stub-win"
+    bin_dir.mkdir(exist_ok=True)
+    for name, body in (("cygpath", '#!/bin/sh\nprintf \'%s\\n\' "$2"\n'),
+                       ("powershell.exe", STUB_POWERSHELL)):
+        (bin_dir / name).write_text(body, encoding="utf-8")
+        (bin_dir / name).chmod(0o755)
+    proc = run_setup(tmp_path, path_first=bin_dir, env_extra={"OSTYPE": "msys"})
+    assert "Platform:  windows" in proc.stdout, proc.stdout + proc.stderr
+    return proc
+
+
+@pytest.mark.parametrize("platform", ["unix", "windows"])
+def test_links_in_claude_skills_are_removed_only_when_they_point_into_this_repo(tmp_path, platform):
+    cc = tmp_path / "home" / ".claude" / "skills"
+    cc.mkdir(parents=True)
+    users_dir = tmp_path / "users-own-skill"
+    users_dir.mkdir()
+    skills = REPO / "plugins" / "adam-anything-anywhere" / "skills"
+    (cc / "finding-unknowns").symlink_to(skills / "finding-unknowns")
+    # The user's own link, under the same name as a skill this repo ships.
+    (cc / "writing-adrs").symlink_to(users_dir)
+    proc = run_on(platform, tmp_path)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert not os.path.lexists(cc / "finding-unknowns")
+    assert (cc / "writing-adrs").is_symlink()
+
+
+@pytest.mark.parametrize("platform", ["unix", "windows"])
+def test_a_users_whole_directory_claude_skills_link_survives(tmp_path, platform):
+    users_dir = tmp_path / "users-skill-dir"
+    users_dir.mkdir()
+    (users_dir / "finding-unknowns").symlink_to(
+        REPO / "plugins" / "adam-anything-anywhere" / "skills" / "finding-unknowns")
+    cc = tmp_path / "home" / ".claude" / "skills"
+    cc.parent.mkdir(parents=True)
+    cc.symlink_to(users_dir)
+    proc = run_on(platform, tmp_path)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert cc.is_symlink()
+    assert (users_dir / "finding-unknowns").is_symlink()
+
+
+@pytest.mark.parametrize("platform", ["unix", "windows"])
+def test_the_legacy_whole_directory_claude_skills_link_is_removed(tmp_path, platform):
+    cc = tmp_path / "home" / ".claude" / "skills"
+    cc.parent.mkdir(parents=True)
+    target = REPO / "plugins" / "adam-coding-local" / "skills"
+    cc.symlink_to(target)
+    proc = run_on(platform, tmp_path)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert not os.path.lexists(cc)
+    assert target.is_dir()
+
+
+# =================================================================================
 # --owner-machine in WSL: WSL git reads the Windows clones with autocrlf
 # =================================================================================
 

@@ -22,11 +22,12 @@ bloats the other:
 | Layer | What it is | Canonical home |
 | --- | --- | --- |
 | **Skills** | Reusable `SKILL.md` capabilities, packaged as Claude Code plugins + a marketplace, and as cross-agent skills (agentskills.io spec). | **`adam-agentskills`** (this repo) — public — and **`adam-agentskills-private`** for the sensitive subset. |
-| **Guidance / sync** | `AGENTS.md` + global instructions + the mechanism that propagates them (and selected skills) into consumer repos, with drift detection. | **`_agent-guidance`** (to move to `Adam-S-Daniel` — see old-registry issue #18, Phase 3). |
+| **Guidance / sync** | `AGENTS.md` + global instructions + the mechanism that propagates them (and selected skills) into consumer repos, with drift detection. | **`Adam-S-Daniel/_agent-guidance`**. |
 
-This repo owns the **skills** layer only. It deliberately does not carry
-`AGENTS.md`/behavioral guidance — that belongs to `_agent-guidance`, which consumes
-this registry as its upstream skill source rather than keeping a parallel copy.
+This repo owns the **skills** layer. The guidance is written in `_agent-guidance`,
+which consumes this registry as its upstream skill source. This repo carries the
+synced `AGENTS.md` and the plugin hook that installs the fleet guidance
+([ADR 0023](docs/decisions/0023-deliver-the-fleet-guidance-from-a-plugin-hook-that-fetches-it.md)).
 
 ## Public vs private
 
@@ -50,29 +51,8 @@ The public registry has four: `adam-anything-anywhere` and
 `adam-private-anything-anywhere` — see
 [ADR 0013](docs/decisions/0013-start-a-fresh-public-registry-grouped-by-audience-and-runtime.md).
 
-### Placement audit (2026-06-05)
-
-Against the rule above, the current public skills are correctly placed — none
-embed secrets or PII:
-
-- a school bell-schedule skill — personal interest, but not sensitive. **Public is correct.** (Removed from the registry by
-  [ADR 0011](docs/decisions/0011-remove-a-school-bell-schedule-skill-from-registry-and-account.md),
-  2026-09-22 — no longer a current skill.)
-- `fastmail` — drives email through a live, already-authenticated Claude-in-Chrome
-  session; the `SKILL.md` carries no credentials of its own. **Public is correct.**
-- `sync-cc-settings-between-wsl-and-windows` — operates on local paths; no
-  embedded secrets. **Public is correct.**
-- `sync-skills` — operated on the user's own browser session; no embedded
-  secrets. **Public is correct.** (Removed from the registry by
-  [ADR 0014](docs/decisions/0014-retire-the-account-zip-upload-channel.md),
-  2026-09-28 — no longer a current skill.)
-- The remaining skills (`workflow-path-audit`,
-  `github-actions-repo-settings`, `rename-pdfs`) are generically reusable.
-  **Public is correct.**
-
-No skill currently needs to move. Re-run this audit whenever a skill starts to
-embed a secret, token, private hostname, or personal data — at that point it moves
-to `adam-agentskills-private`.
+When a skill starts to embed a secret, token, private hostname, or personal
+data, move it to `adam-agentskills-private`.
 
 ## Promotion path — when an embedded skill graduates
 
@@ -97,9 +77,8 @@ When a skill graduates:
    the matching `adam-private-*` plugin in `adam-agentskills-private` instead.
    No new plugin.json or marketplace entry is needed — the plugin already has
    both. Skill directory basenames must be unique across the repo and must
-   never change once the skill has shipped — uploaded to the claude.ai
-   account store, or locked by a consumer `skills.lock` (they key `setup.sh`
-   symlinks and claude.ai uploads).
+   never change once the skill has shipped (consumers' `skills.lock` files and
+   invocations key on them).
 2. Creating a **new plugin** is the rare, deliberate exception — only for a
    combination of the naming scheme that has no plugin yet. It means a new
    `plugins/<plugin>/` folder with both manifests and a new marketplace
@@ -180,9 +159,3 @@ Policy for repos in this ecosystem:
 4. `CLAUDE_MEMORY_STORES` (mounted team memory stores, changelog v2.1.172) may
    eventually give hosted sessions a real shared store; it is undocumented as of
    2026-07 — revisit when real docs land.
-
-## Out of scope (for now)
-
-- Using `GHA-bench` as an eval harness — evals get a dedicated `skills-evals` repo
-  (old-registry issue #18, Phase 5). `GHA-bench` is treated only as a source of skills to
-  extract (Phase 4).

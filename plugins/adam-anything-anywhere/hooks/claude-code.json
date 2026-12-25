@@ -20,6 +20,26 @@
             "timeout": 30
           }
         ]
+      },
+      {
+        "matcher": "startup|clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/bin/env bash \"${CLAUDE_PLUGIN_ROOT}/hooks/fleet-guidance/emit-context.sh\" 1",
+            "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "/usr/bin/env bash \"${CLAUDE_PLUGIN_ROOT}/hooks/fleet-guidance/emit-context.sh\" 2",
+            "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "/usr/bin/env bash \"${CLAUDE_PLUGIN_ROOT}/hooks/fleet-guidance/emit-context.sh\" 3",
+            "timeout": 30
+          }
+        ]
       }
     ],
     "PreToolUse": [

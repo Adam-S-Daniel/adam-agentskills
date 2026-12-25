@@ -325,6 +325,38 @@ cloud resume or fork landing in a fresh container, which has no block, still
 gets the guidance. The cloud stand-aside (the arm hook present) and the
 skip/payload checks run before the new check and are unchanged.
 
+## Update 2026-12-23: project threads get the installed block as context
+
+New claude.ai project threads (session kind `ccs`, first seen 2026-12-23) run
+the conversation outside the container, which only serves tools through
+`claude mcp serve`. The conversation loads the attached repos' instruction files
+and the hooks of synced plugins. It reads neither the container's
+`~/.claude/CLAUDE.md` nor the hooks in its `~/.claude/settings.json`, so the
+guidance was installed and never loaded
+([_agent-guidance#854](https://github.com/Adam-S-Daniel/_agent-guidance/issues/854)).
+Threads started earlier, and scheduled tasks, still run inside the container.
+
+`emit-context.sh` closes that gap. A third SessionStart group
+(`startup|clear|compact`) runs it once per part, and it prints the installed
+block, which Claude Code adds to the context. It prints only when
+`CLAUDE_CODE_MCP_SERVE_CHILD=1`, which the tool server sets for each hook it
+runs, so every other session stays as it was. There are three parts because
+Claude Code caps each hook's output at 10,000 characters. `resume` and `fork`
+are left out because the conversation already holds the text; `compact` is in
+because a summary drops it.
+
+It prints what the setup script installed, which is the full file. The
+trimmed-guidance experiment's per-session draw is a `settings.json` hook, so it
+does not run in these threads: they belong to neither arm, before or after this
+change.
+
+Not covered: a project's coordinator has no container, so no hook can run for it.
+
+Considered instead: a line in the fleet stub telling the session to read the file
+(it changes every repo, depends on the model obeying, and is lost at
+compaction), and a `CLAUDE.md` written into the workspace root (scheduled tasks
+start in the same directory and would load the guidance twice).
+
 ## Alternatives considered
 
 - **Bundle `base.md` and sync it by opening a pull request for each change.**

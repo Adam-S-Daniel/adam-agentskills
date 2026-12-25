@@ -2030,7 +2030,7 @@ def test_on_resume_skip_payload_and_the_cloud_stand_aside_still_come_first(world
 CLAUDE_CODE_JSON = HOOKS / "claude-code.json"
 
 
-def test_claude_code_json_wires_the_session_start_hook_in_two_groups():
+def test_claude_code_json_wires_the_install_hook_in_two_groups():
     config = json.loads(CLAUDE_CODE_JSON.read_text(encoding="utf-8"))
     assert set(config) == {"hooks"}
     # The write-marker hook is in hooks/hooks.json (both harnesses), checked in
@@ -2040,10 +2040,11 @@ def test_claude_code_json_wires_the_session_start_hook_in_two_groups():
     groups = config["hooks"]["SessionStart"]
     # startup installs; resume and fork keep an installed block, so a resumed
     # session is not handed a second, different copy of the guidance. clear and
-    # compact stay out: the block was installed when the session began.
-    assert [g["matcher"] for g in groups] == ["startup", "resume|fork"]
+    # compact stay out: the block was installed when the session began. The third
+    # group prints the block (test_fleet_guidance_context.py).
+    assert [g["matcher"] for g in groups] == ["startup", "resume|fork", "startup|clear|compact"]
     script = "${CLAUDE_PLUGIN_ROOT}/hooks/fleet-guidance/on-session-start.sh"
-    for group, extra in zip(groups, ([], ["--keep-installed"])):
+    for group, extra in zip(groups[:2], ([], ["--keep-installed"])):
         assert len(group["hooks"]) == 1
         handler = group["hooks"][0]
         assert handler["type"] == "command"
@@ -2055,15 +2056,15 @@ def test_claude_code_json_wires_the_session_start_hook_in_two_groups():
         assert words[2:] == [script, *extra]
 
 
-@pytest.mark.parametrize("source, group", [
-    ("startup", 0), ("resume", 1), ("fork", 1), ("clear", None), ("compact", None)])
-def test_each_session_start_source_reaches_the_group_meant_for_it(source, group):
+@pytest.mark.parametrize("source, expected", [
+    ("startup", [0, 2]), ("resume", [1]), ("fork", [1]), ("clear", [2]), ("compact", [2])])
+def test_each_session_start_source_reaches_the_groups_meant_for_it(source, expected):
     # Claude Code reads a matcher of [A-Za-z0-9_|] only as an exact name or a
     # |-separated list of exact names.
     groups = json.loads(CLAUDE_CODE_JSON.read_text(encoding="utf-8"))["hooks"]["SessionStart"]
     hits = [i for i, g in enumerate(groups)
             if re.fullmatch(r"[A-Za-z0-9_|]+", g["matcher"]) and source in g["matcher"].split("|")]
-    assert hits == ([] if group is None else [group])
+    assert hits == expected
 
 
 def test_the_manifests_name_the_claude_only_file_and_codex_never_sees_it():
@@ -2105,7 +2106,7 @@ def test_the_bare_bash_rule_accepts_the_env_bash_command():
     assert errors == []
     config = json.loads(CLAUDE_CODE_JSON.read_text(encoding="utf-8"))
     assert check_consistency._bare_bash_hooks(config) == 0
-    # Negative control: a command with a bare `bash` first is reported (the two
-    # SessionStart groups; the write-marker hook is in hooks/hooks.json).
+    # Negative control: a command with a bare `bash` first is reported (all five
+    # SessionStart commands; the write-marker hook is in hooks/hooks.json).
     bare = json.loads(CLAUDE_CODE_JSON.read_text(encoding="utf-8").replace("/usr/bin/env bash", "bash"))
-    assert check_consistency._bare_bash_hooks(bare) == 2
+    assert check_consistency._bare_bash_hooks(bare) == 5

@@ -138,6 +138,7 @@ jobs:
   consistency:
     if: (github.event_name != 'schedule' && github.actor != 'asd-fleet-workflow-scheduler[bot]')
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -259,6 +260,7 @@ jobs:
 
   skills-conformance:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     # Raised from the workflow-level default for the last step alone, which
     # opens a tracking issue when the SCHEDULED run fails. Only this job gets
     # it.
@@ -799,6 +801,7 @@ jobs:
   shellcheck:
     if: (github.event_name != 'schedule' && github.actor != 'asd-fleet-workflow-scheduler[bot]')
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7.0.1
       # ubuntu-latest already ships shellcheck, so the install only ever

@@ -23,3 +23,7 @@ it is skills-evals' `evals/review-bash-ci-reliability/`.
 
 Items 1 to 6 predate this file; their motivating incidents are in git history
 and the fixture above, not restated here.
+
+Items 1 and 3 were corrected later (adam-agentskills issue #276): their SAFE
+examples fed an empty string to `mapfile`, which makes one empty element, so the
+"nothing found" branch never ran.

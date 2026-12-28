@@ -123,17 +123,18 @@ A name's shape narrows it to a channel:
 |---|---|---|
 | `<plugin>:<skill>` (namespaced, e.g. `adam-coding-anywhere:skills-doctor`) | plugin / marketplace bundle | `claude plugin list --json` |
 | `foo` (bare) | personal `~/.claude/skills/foo/` — hook-installed or hand-placed | the install record, below |
-| `foo` (bare) | account store | `foo` has a record in `synced/<bucket>/manifest.json` |
+| `anthropic-skills:foo`, or `foo` (bare) when nothing else uses that name | account store | `foo` has a record in `synced/<bucket>/manifest.json` |
 
-The last two collide on purpose: both present as a bare name, so the manifest
-is what separates them. A skill in `synced/<bucket>/manifest.json` came from the
+The last two can both present as a bare name, so the manifest is what separates
+them. A skill in `synced/<bucket>/manifest.json` came from the
 account; one on disk in `~/.claude/skills/` but absent from the manifest came
 from the hook or a hand copy.
 
 **One name can be in both, and there the manifest confirms the collision
 rather than resolving it.** Names reach a cloud session from the hook and the
-account store at once. The listing shows each such name once, and nothing in it,
-on disk, or in any log says which copy the model read.
+account store at once. The documented rule is that the local copy keeps `<name>`
+and the account copy stays loaded as `anthropic-skills:<name>`, but nothing on
+disk or in any log says which copy the model read.
 `check_provenance.py` reports every one: a `shadowed-by-the-account-store`
 NOTE where the two copies match once CRLF is folded to LF, and a
 `shadow-copies-differ` FINDING where they do not. Both verdicts are over the
@@ -143,8 +144,7 @@ what the upload filter drops is excluded from both sides (`__pycache__`,
 of the two directories can disagree with a NOTE that calls their instructions
 identical. Treat a match as a
 measurement of the moment and not a guarantee — the two copies update on
-different clocks, and only the divergent case is a defect. Which channel wins
-when they disagree is an open question, not something the report answers.
+different clocks, and only the divergent case is a defect.
 
 **Which of those two it is, the hook already answered.** It writes
 `~/.claude/skills/.skills-bootstrap-installed.json` — one entry per skill it

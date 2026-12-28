@@ -27,3 +27,4 @@ never real ones, even the maintainer's own — and should not describe what
 the real ones were.
 
 - Prompt-audit fix (adam-agentskills issue #56): see docs/skill-impact.md.
+- Prompt-audit fix (adam-agentskills issue #276): skip on the audit script's `Error` verdict (it never prints "Inaccessible"); the 20-file dry-run threshold had no recorded basis and is gone.

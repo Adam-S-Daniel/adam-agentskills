@@ -22,13 +22,13 @@ The primary method is to read each page's text layer using `pypdf`. If a page yi
 - **No** — All pages have embedded text. The file is fully searchable as-is.
 - **Yes** — No pages have embedded text. The file is an image scan and needs OCR throughout.
 - **Partial** — Some pages have text, some don't. Usually cover/back pages with logos or letterheads. Technically searchable for the text pages, but the image-only pages won't be indexed. Whether OCR is worth it depends on what's on those pages.
-- **Inaccessible** — The file could not be read (I/O error, corrupted, cloud-only file not locally synced, password-protected). Note the error; do not guess.
+- **Error** — The file could not be read (I/O error, corrupted, cloud-only file not locally synced, password-protected) or timed out. Report it as Inaccessible with the error from `notes`; do not guess.
 
 ## Steps
 
 1. **Identify the target scope.** The user may name a folder, a set of folders, or individual files. Use `find` or `Glob` to enumerate all `.pdf` files (case-insensitive). Note the total count upfront.
 
-2. **Run the analysis script.** Use `scripts/check_ocr.py` (see below). It outputs one CSV line per file: `path,total_pages,text_pages,verdict,notes`. For large folders (>200 files), run with `--timeout` to skip slow/unresponsive files.
+2. **Run the analysis script.** Use `scripts/check_ocr.py` (see below). It outputs one CSV line per file: `path,total_pages,text_pages,verdict,notes`. On Linux and macOS, a file that takes longer than 30 seconds is reported as `Error`; `--timeout` changes that limit, and `--timeout 0` removes it.
 
 3. **Present results as a table.** Columns: Full Path | OCR Needed? | Rationale. The rationale should be human-readable (e.g., "3/3 pages have embedded text — digitally created", "0/2 pages have text — image scan", "1/4 pages lack text — likely cover/logo pages").
 
@@ -56,7 +56,7 @@ python scripts/check_ocr.py /path/to/folder > /tmp/ocr_audit.csv
 
 ## Large folder strategy
 
-If a folder has >500 PDFs, warn the user that a full run may take a while and offer:
+If a folder holds so many PDFs that a full run will keep the user waiting, say so and offer:
 - Run only a representative sample (e.g., one per subfolder)
 - Categorize by filename pattern first (files named "Scan", "scan_", "QuickScan", etc. are usually raw scans that need OCR, while iOS scanner names like `YYYYMMDD_*_iOS.pdf` usually already have text; confirm either with the text layer check)
 - Run the full audit as a background job

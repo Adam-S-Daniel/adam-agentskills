@@ -164,7 +164,7 @@ let the owner decide whether they want one.
 grep -nE '^on:|paths:|paths-ignore:|schedule:|workflow_dispatch:|issue_comment:|pull_request_review:|issues:' .github/workflows/*.yml
 ```
 
-For workflows using the always-run + early-skip pattern, sanity-check by running with no salient changes (workflow_dispatch from main, or open a draft PR that only edits a doc): the workflow should complete in seconds with a green check and a `::notice::` line stating why it skipped.
+For workflows using the always-run + early-skip pattern, sanity-check by opening a draft PR that only edits a doc (not with `workflow_dispatch`, which always runs in full): the workflow should complete in seconds with a green check and a `::notice::` line stating why it skipped.
 
 For workflows using `paths-ignore`, open a draft PR that only edits a path in the ignore list: the workflow should not appear on the PR's checks page at all (assuming no required-check trap — see below).
 

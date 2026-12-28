@@ -21,7 +21,8 @@ mapfile -t ITEMS < <(some_command | sort)
 
 # SAFE: command substitution properly propagates errors under set -e
 items_raw=$(some_command)
-mapfile -t ITEMS < <(echo "$items_raw" | sort)
+ITEMS=()   # without the check, empty output becomes one empty element
+[[ -z $items_raw ]] || mapfile -t ITEMS < <(sort <<< "$items_raw")
 ```
 
 Search for: `< <(` patterns in scripts with `set -e`.
@@ -54,7 +55,8 @@ fi
 
 # SAFE: fail explicitly if gh itself fails
 repo_list=$(gh repo list ...) || { echo "ERROR: gh repo list failed"; exit 1; }
-mapfile -t REPOS <<< "$repo_list"
+REPOS=()   # `mapfile <<< ""` makes one empty element, not zero
+[[ -z $repo_list ]] || mapfile -t REPOS <<< "$repo_list"
 ```
 
 ### 4. Commands with Suppressed Errors

@@ -79,7 +79,7 @@ When in doubt, single date wins — the document-generation date is usually the 
 ## What to skip
 
 - **`*-needsocr.pdf`** — an existing convention for legacy pre-OCR backups. They must stay paired with their searchable counterpart; rename them only if the user explicitly asks (and then to the same new base name plus the `-needsocr` suffix). The current [OCR skill](../ocr-pdfs/SKILL.md) preserves originals and writes searchable PDFs to a separate output folder.
-- **Image-only or inaccessible PDFs** — verdicts "Yes" or "Inaccessible" from `pdf-ocr-audit`. Content extraction isn't reliable. Tell the user and offer to run `ocr-pdfs` first.
+- **Image-only or inaccessible PDFs** — verdicts "Yes" or "Error" from `pdf-ocr-audit`. Content extraction isn't reliable. Tell the user and offer to run `ocr-pdfs` first.
 - The rename log file itself (`pdf-rename-log-*.csv`).
 
 ## Workflow
@@ -88,7 +88,7 @@ When in doubt, single date wins — the document-generation date is usually the 
    - Folder path.
    - Recurse into subdirectories? (default: no)
    - Naming convention: default or custom?
-   - Dry-run first? (recommended for >20 files)
+   - Dry-run first? (recommended for a large folder)
 
 2. **Enumerate candidates.** Use `find` or `Glob` for `*.pdf`, case-insensitive, excluding `*-needsocr.pdf` and `pdf-rename-log-*.csv`. Print the count before starting.
 
@@ -149,7 +149,7 @@ For folders with mostly long PDFs, `--pages 2` is faster and usually enough.
 ## Safety
 
 - **Never batch-rename without per-file confirmation** unless the user explicitly types `auto` mid-session.
-- **Offer dry-run** for any folder over ~20 files: print all proposals first, ask for go-ahead, then apply.
+- **Offer dry-run** for a large folder: print all proposals first, ask for go-ahead, then apply.
 - Renames are in-place (same folder). Moving into a structured archive is a separate task.
 - Refuse to operate on files outside the user-specified folder, even if symlinks point elsewhere.
 

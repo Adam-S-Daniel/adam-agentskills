@@ -120,3 +120,7 @@ is `evals/skills-doctor/` in skills-evals.
   skill could); on such a CLI a locked skill that vanished and sits in `.trash/`
   is the first thing to look for. The stripping of `!` commands and `@`
   expansion in synced skill bodies began at 2.1.228.
+- **Prompt-audit fix (adam-agentskills issue #276).** One passage called the winning copy of a doubly delivered
+  name an open question while the account-channel section stated the documented rule
+  (ADR 0010). Both now state the rule, and the channel table lists the account
+  copy's `anthropic-skills:` name.

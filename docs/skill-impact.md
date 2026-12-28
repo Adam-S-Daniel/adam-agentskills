@@ -62,6 +62,36 @@ no backfill is planned; the file adds the fields git does not capture.
 
 ---
 
+## 2026-12-28 — adam-coding-anywhere/workflow-path-audit — edit
+- Motivation: [adam-agentskills#276](https://github.com/Adam-S-Daniel/adam-agentskills/issues/276), from the 2026-12-28 prompt-audit dry run: the early-skip check offered `workflow_dispatch`, which the example always runs in full. Correction class `contradiction` (eval-protected skill)
+- Change: the check names only a draft PR and says why a dispatch cannot show the skip; plugin 2.1.2 -> 2.1.3
+- Eval: baseline before the edit: routine run `20261227T163626Z-bf34e3`, fixture `duplicate-required-reporter`: with_skill objective 7/8, without_skill 7/8 (1 trial per arm, Opus arms). The changed lines are asserted by no fixture; this edit restarts the skill's evidence
+- Outcome: pending review
+
+## 2026-12-28 — adam-coding-anywhere/skills-doctor — edit
+- Motivation: [adam-agentskills#276](https://github.com/Adam-S-Daniel/adam-agentskills/issues/276), from the 2026-12-28 prompt-audit dry run: one passage called the winning copy of a doubly delivered name an open question, another stated the documented rule. Correction class `contradiction` (eval-protected skill)
+- Change: both passages state the rule from ADR 0010 and keep that nothing records which copy a turn read; the channel table lists the `anthropic-skills:` name; same plugin bump
+- Eval: baseline before the edit: routine run `20261224T171849Z-ae225d`, fixture `bucketed-account-store`: with_skill objective 5/5, without_skill 5/5 (1 trial per arm, Opus arms). The changed lines are asserted by no fixture; this edit restarts the skill's evidence
+- Outcome: pending review
+
+## 2026-12-28 — adam-coding-anywhere/review-bash-ci-reliability — edit
+- Motivation: [adam-agentskills#276](https://github.com/Adam-S-Daniel/adam-agentskills/issues/276), from the 2026-12-28 prompt-audit dry run: two SAFE `mapfile` examples turn empty output into one empty element, so a "nothing found" branch never runs (reproduced in bash). Correction class `wrong-command` (eval-protected skill)
+- Change: both examples start from an empty array and fill it only when the string is not empty; same plugin bump
+- Eval: baseline before the edit: routine run `20261224T125111Z-bd9542`, fixture `nightly-snapshot`: with_skill objective 8/8, without_skill 7/8 (1 trial per arm, Opus arms). The changed lines are asserted by no fixture; this edit restarts the skill's evidence
+- Outcome: pending review
+
+## 2026-12-28 — adam-non-coding-local/pdf-ocr-audit — edit
+- Motivation: [adam-agentskills#276](https://github.com/Adam-S-Daniel/adam-agentskills/issues/276), from the 2026-12-28 prompt-audit dry run: the skill named a verdict the script never prints, advised a timeout that is already on, and used two thresholds with no recorded basis
+- Change: the verdict is `Error` (reported as Inaccessible); the 30 second default is stated; the 200-file and 500-PDF numbers are gone; plugin 1.0.9 -> 1.0.10
+- Eval: baseline before the edit: routine run `20261103T070758Z-372c4e`, fixture `pdf-ocr-audit`: with_skill objective 11/13, without_skill 1/13 (1 trial per arm, Sonnet arms). The changed lines are asserted by no fixture; this edit restarts the skill's evidence
+- Outcome: pending review
+
+## 2026-12-28 — adam-non-coding-local/rename-pdfs — edit
+- Motivation: [adam-agentskills#276](https://github.com/Adam-S-Daniel/adam-agentskills/issues/276), from the 2026-12-28 prompt-audit dry run: the skip list named a verdict the audit script never prints, and a 20-file threshold had no recorded basis. Correction class `contradiction` (eval-protected skill)
+- Change: the skip list says `Error`; the dry-run offer is for a large folder, with no number; same plugin bump
+- Eval: baseline before the edit: routine run `20261107T223836Z-8cdf75`, fixture `rename-pdfs`: with_skill objective 7/8, without_skill 4/8 (1 trial per arm, Sonnet arms). The changed lines are asserted by no fixture; this edit restarts the skill's evidence
+- Outcome: pending review
+
 ## 2026-12-23 — adam-coding-local/launch-top-level-claude-session — edit
 - Motivation: [adam-agentskills#267](https://github.com/Adam-S-Daniel/adam-agentskills/issues/267): the launchers printed "Launched" and exited 0 without knowing that wt.exe ran; a shell that killed background processes lost the launch. Correction class `wrong-command`
 - Change: the three launchers wait up to 10 s for wt.exe, print "Launched" only on its exit 0, fail on a nonzero exit, and otherwise say the launch is unconfirmed; plugin 2.4.3 -> 2.4.4. SKILL.md is unchanged

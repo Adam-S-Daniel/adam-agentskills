@@ -373,7 +373,7 @@ timeout. One shard locally:
 
 ### Workflow edits
 
-Adding a workflow, changing its steps, or moving a file one depends on: run `/adam-coding-anywhere:workflow-path-audit` first, so every `pull_request`/`push` workflow keeps filtering on its salient paths.
+Adding a workflow, changing its steps, or moving a file one depends on: check that every `pull_request`/`push` workflow still filters on its salient paths.
 
 ### Action pins
 

@@ -62,6 +62,12 @@ no backfill is planned; the file adds the fields git does not capture.
 
 ---
 
+## 2026-12-29 — adam-coding-anywhere/pinning-github-actions — create
+- Motivation: [_agent-guidance#713](https://github.com/Adam-S-Daniel/_agent-guidance/issues/713), Adam's 2026-12-09 decision: the fleet guidance's pinning section moves into a skill
+- Change: new skill, rewritten from `github-actions-sha-pinning` (removed in cms-platform#1017); plugin 2.1.3 -> 2.2.0
+- Eval: not run yet — fixtures `lockfile-repo` and `new-workflow` under `evals/pinning-github-actions/` in skills-evals; no with_skill or without_skill counts exist
+- Outcome: pending review
+
 ## 2026-12-29 — adam-non-coding-local/pdf-ocr-audit — edit
 - Motivation: [adam-agentskills#271](https://github.com/Adam-S-Daniel/adam-agentskills/issues/271): `check_ocr.py` silently ran an unpinned `pip install --user pypdf` when `pypdf` was missing. Correction class `safety-gap`
 - Change: without `pypdf` the script installs nothing, prints the pinned command SKILL.md gives and exits 2; plugin 1.0.10 -> 1.0.11

@@ -262,6 +262,15 @@ reports `current`" holds only when both deliveries carry the same digest; a newe
 copy wins on its stamp and replaces the older one. Anyone else's session reads the
 repo stub alone, which is the intended state.
 
+The rules about replies to the owner travel separately: the plugin's
+`emit-reply-rules.sh` prints them at session start (ADR 0023, "reply rules go to
+the main session only"), and the setup script does not install them. **Codex never
+gets them from the plugin**, because that hook is registered for Claude Code
+alone. Codex has them only while `base.md` still carries its own copy, which
+[_agent-guidance#890](https://github.com/Adam-S-Daniel/_agent-guidance/pull/890)
+removes. The same goes for a Claude Code session the plugin does not reach, and
+for subagents.
+
 The wiring has two groups, each with its own `matcher` and `timeout`. A
 `SessionStart` group runs `skills-bootstrap`, which fetches two registries and
 needs its 90 seconds. A `PreToolUse` group runs the `agent-checks` guard, a

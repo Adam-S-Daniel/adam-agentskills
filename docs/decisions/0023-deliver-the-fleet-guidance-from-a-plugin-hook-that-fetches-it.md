@@ -350,7 +350,11 @@ trimmed-guidance experiment's per-session draw is a `settings.json` hook, so it
 does not run in these threads: they belong to neither arm, before or after this
 change.
 
-Not covered: a project's coordinator has no container, so no hook can run for it.
+A project's coordinator is covered too: on 2026-12-29 one reported all three
+parts after a compaction (its first start was not observed). In both kinds of
+session the hook output arrives after the first tool calls, not before the first
+model step, so a check that looks only at the opening context reports it missing.
+(Corrected 2026-12-29; this said a coordinator has no container and no hook.)
 
 Considered instead: a line in the fleet stub telling the session to read the file
 (it changes every repo, depends on the model obeying, and is lost at
@@ -402,11 +406,18 @@ not to its subagents.
   changes. The cost: each edit waits on the plugin runtime review and needs a
   version bump.
 - **Codex loses these rules.** Codex support is best effort, and a hook in
-  `hooks/hooks.json` would bring a trust prompt (ADR 0017).
+  `hooks/hooks.json` would bring a trust prompt (ADR 0017). It keeps them until
+  `base.md` drops the text
+  ([_agent-guidance#890](https://github.com/Adam-S-Daniel/_agent-guidance/pull/890)).
 - **A session without this plugin gets none of them.** `base.md` reaches a few
   such sessions through the cloud setup script.
 - **Order:** this ships before `base.md` drops the text. In between, a session
   carries the rules twice, which is harmless.
+- **Checked on 2026-12-29, plugin 1.4.8:** the rules reached a project thread, a
+  scheduled task, a regular cloud session, a coordinator (after a compaction) and
+  the laptop's WSL and Windows sessions. Windows had stayed on 1.4.5 with
+  marketplace auto-update on, and got them only after a manual `claude plugin
+  marketplace update` and `claude plugin update`.
 
 ## Alternatives considered
 

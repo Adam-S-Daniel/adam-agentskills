@@ -43,14 +43,15 @@ refuses `$/`: stop and report before adding a local action.
   `Adam-S-Daniel/verify-actions-lock` check and GitHub's Require lockfile
   policy must be required (managed in repo-settings); if a lockfile repo
   lacks either, report it rather than changing settings.
-- A moved tag of the fleet's own actions (`Adam-S-Daniel/*`, `jodidaniel/*`):
+- A stale or moved pin of the fleet's own actions (`Adam-S-Daniel/*`, `jodidaniel/*`):
   `gh actions-lock --accept-moved`. It accepts every moved entry in the file,
   so then revert each third-party entry whose commit changed while its tag
   did not, and handle it by the moved third-party tag bullet below.
 - A moved third-party tag names a different commit, the sign of a retagged
   release (a floating tag such as `v4` moves by design, but is treated the
   same). Never accept it yourself: keep the previously locked commit
-  (discard the lockfile change, or pin an exact tag that has not moved), and
+  (restore that entry's locked commit and leave the rest of the regenerated
+  lockfile, or pin an exact tag that has not moved), and
   report the old and new SHAs to the owner. `verify-actions-lock` keeps
   failing on that entry: leave the pull request blocked for the owner, and
   never run `--accept-moved` to clear it. If you switch to an exact tag that
@@ -61,13 +62,15 @@ refuses `$/`: stop and report before adding a local action.
 ## Legacy form
 
 `uses: owner/repo@<full 40-hex commit SHA>`, with **no trailing version
-comment**: it goes stale and then misleads. Except `Adam-S-Daniel/cms-platform`
+comment**: it goes stale and then misleads. Run the history check in
+*Resolving a tag* and the 7-day rule on every SHA you write. Except `Adam-S-Daniel/cms-platform`
 refs, which stay on their release tag (below).
 
 ## Cross-repo reusable workflows
 
 `jobs.<id>.uses` naming another repo takes a full commit SHA **in both
 forms**, with no trailing version comment: the lockfile does not cover it.
+Run the history check and the 7-day rule on that SHA too.
 
 **Exception: `Adam-S-Daniel/cms-platform` refs stay on its release tag**,
 reusable workflows and composite actions alike. Do not rewrite them to a SHA:
@@ -90,6 +93,7 @@ A release's age does not vouch for a tag moved after it. Check that the
 commit is in the upstream repo's own history:
 
 ```bash
+gh api repos/<owner>/<repo> --jq .default_branch   # stop if empty or an error
 gh api repos/<owner>/<repo>/compare/<sha>...<default-branch> --jq .status
 ```
 

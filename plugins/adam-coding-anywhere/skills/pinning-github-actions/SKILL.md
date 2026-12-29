@@ -36,11 +36,12 @@ stop and report it.
   Review an `actions.lock` diff as you would a SHA pin. Require the
   `Adam-S-Daniel/verify-actions-lock` check and GitHub's Require lockfile
   policy.
-- A stale or moved pin: `gh actions-lock --accept-moved`, then review the
-  diff. A moved third-party tag now names a different commit, the sign of a
-  retagged release: find when that commit was published and why the tag
-  moved, apply the 7-day wait to it, and stop and report if you cannot
-  explain the move. `reachability-unknown` means the API did not answer: re-run.
+- A stale pin, or a moved tag of the fleet's own actions: `gh actions-lock
+  --accept-moved`, then review the diff.
+- A moved third-party tag names a different commit, the sign of a retagged
+  release. Never accept it yourself: keep the previously locked commit
+  (discard the lockfile change, or pin an exact tag that has not moved), and
+  report the old and new SHAs to the owner. `reachability-unknown` means the API did not answer: re-run.
 
 ## Legacy form
 
@@ -56,6 +57,8 @@ forms**, with no trailing version comment: the lockfile does not cover it.
 **Exception: `Adam-S-Daniel/cms-platform` refs stay on its release tag**,
 reusable workflows and composite actions alike. Do not rewrite them to a SHA:
 the platform bump only moves version literals and would skip it silently.
+If the SHA-pinning policy refuses a `cms-platform` tag ref, stop and report;
+do not SHA-pin it and do not change the setting.
 A lockfile repo cannot reference `cms-platform` at all, reusable workflow or
 composite action (see Which form; ADR 0024, addendum on repos without a lockfile).
 

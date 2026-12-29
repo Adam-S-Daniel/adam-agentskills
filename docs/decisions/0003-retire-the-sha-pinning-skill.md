@@ -1,6 +1,6 @@
 # 0003. Retire the SHA-pinning skill and carry its rule in managed guidance
 
-- **Status:** Accepted (superseded in part by [0004](0004-drop-the-version-comment-from-sha-pins.md); the pinning rules are to move back into a skill on 2027-01-04, `adam-coding-anywhere:pinning-github-actions` ([#286](https://github.com/Adam-S-Daniel/adam-agentskills/pull/286), owner's decision in [_agent-guidance#713](https://github.com/Adam-S-Daniel/_agent-guidance/issues/713)), when the managed guidance is to drop its section)
+- **Status:** Accepted (superseded in part by [0004](0004-drop-the-version-comment-from-sha-pins.md), and in part by the skill `adam-coding-anywhere:pinning-github-actions`, [#286](https://github.com/Adam-S-Daniel/adam-agentskills/pull/286), on the owner's decision in [_agent-guidance#713](https://github.com/Adam-S-Daniel/_agent-guidance/issues/713), which also removes the managed guidance's section)
 - **Date:** 2026-08-17
 - **Deciders:** Adam Daniel
 

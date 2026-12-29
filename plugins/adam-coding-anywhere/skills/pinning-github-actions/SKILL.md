@@ -19,7 +19,8 @@ Keep a repo legacy when actionlint meets `$/` refs there, when it has `./`
 refs into a checkout made at run time (`cms-platform`), or when it references
 a `cms-platform` composite action or calls a `cms-platform` reusable workflow.
 Do not add a `cms-platform` ref to a lockfile repo; if you find one there,
-stop and report it.
+stop and report it. A lockfile repo where actionlint refuses `$/`: stop and
+report before adding a local action.
 
 ## Lockfile form
 
@@ -36,8 +37,10 @@ stop and report it.
   Review an `actions.lock` diff as you would a SHA pin. Require the
   `Adam-S-Daniel/verify-actions-lock` check and GitHub's Require lockfile
   policy.
-- A stale pin, or a moved tag of the fleet's own actions: `gh actions-lock
-  --accept-moved`, then review the diff.
+- A moved tag of the fleet's own actions (`Adam-S-Daniel/*`, `jodidaniel/*`):
+  `gh actions-lock --accept-moved`. It accepts every moved entry in the file,
+  so then revert each third-party entry whose commit changed while its tag
+  did not, and handle it by the next bullet.
 - A moved third-party tag names a different commit, the sign of a retagged
   release. Never accept it yourself: keep the previously locked commit
   (discard the lockfile change, or pin an exact tag that has not moved), and
@@ -71,17 +74,28 @@ git ls-remote https://github.com/<owner>/<repo> 'refs/tags/<tag>' 'refs/tags/<ta
 An annotated tag prints two lines. Pin the `^{}` one, the commit; the other is
 the tag object. A lightweight tag prints one line.
 
+A release's age does not vouch for a tag moved after it. Check that the
+commit is in the upstream repo's own history:
+
+```bash
+gh api repos/<owner>/<repo>/compare/<sha>...<default-branch> --jq .status
+```
+
+`ahead` or `identical` passes (for a backport, compare against its release
+branch). `diverged` or `behind`: stop and report.
+
 ## Wait 7 days after a third-party release
 
 Pin the newest release, by version on the major line you use, that is not a
 draft or prerelease and was published at least 7 days ago. If two releases landed within the week, the previous one
-may be too new as well.
+may be too new as well. For a security fix, pin the fixed release and add
+`Release-age-exempt: <advisory URL>` to the pull request description.
 
 ```bash
-gh api repos/<owner>/<repo>/releases --jq '.[] | select(.draft or .prerelease | not) | "\(.tag_name) \(.published_at)"'
+gh api --paginate 'repos/<owner>/<repo>/releases?per_page=100' --jq '.[] | select(.draft or .prerelease | not) | "\(.tag_name) \(.published_at)"'
 ```
 
-It lists 30 per page; add `?per_page=100` for a busy repo. An action with no
+An action with no
 GitHub Releases: stop and ask; a commit's date says nothing about when its tag
 was published.
 

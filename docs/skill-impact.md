@@ -65,7 +65,7 @@ no backfill is planned; the file adds the fields git does not capture.
 ## 2026-12-29 — adam-coding-anywhere/pinning-github-actions — create
 - Motivation: [_agent-guidance#713](https://github.com/Adam-S-Daniel/_agent-guidance/issues/713), Adam's 2026-12-09 decision: the fleet guidance's pinning section moves into a skill
 - Change: new skill, rewritten from `github-actions-sha-pinning` (removed in cms-platform#1017); plugin 2.1.3 -> 2.2.0
-- Eval: not run yet — fixtures `lockfile-repo` and `new-workflow` under `evals/pinning-github-actions/` in skills-evals; no with_skill or without_skill counts exist
+- Eval: not run yet — fixtures `lockfile-repo` and `new-workflow` under `evals/pinning-github-actions/` in skills-evals ([skills-evals#1593](https://github.com/Adam-S-Daniel/skills-evals/pull/1593)); no with_skill or without_skill counts exist
 - Outcome: pending review
 
 ## 2026-12-29 — adam-non-coding-local/pdf-ocr-audit — edit

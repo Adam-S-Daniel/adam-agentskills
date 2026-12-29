@@ -178,8 +178,8 @@ what it does):
 ### The freshness lint runs on a schedule
 
 `scripts/check_skill_freshness.py` (see its docstring) runs from
-`.github/workflows/skill-freshness.yml`, not as a required check. It runs
-locally the same way; add `--check-secrets` with a credential that can list
+`.github/workflows/skill-freshness.yml`, not as a required check. Run it
+locally with `python3 scripts/check_skill_freshness.py`; add `--check-secrets` with a credential that can list
 secret names. Waivers are in `scripts/skills_freshness.yml`.
 
 ### One-way doors get an adversarial round
@@ -195,9 +195,9 @@ secret names. Waivers are in `scripts/skills_freshness.yml`.
   a round's fix restarts the count. Record it in the PR body under
   `## Adversarial review`, ending with `Adversarial-review: pass <url>` (a
   github.com or claude.ai link).
-- **CI enforces only the name surfaces and the evals-loop PR limits**
-  (`scripts/check_one_way_doors.py`, in the required `pytest` job; details in
-  that page). The other surfaces rely on the review alone. After a body edit,
+- **CI enforces the name surfaces, some manifest, path and `.gitattributes`
+  changes, and the evals-loop PR limits** (`scripts/check_one_way_doors.py`, in
+  the required `pytest` job; the list is in that page's "What CI enforces"). After a body edit,
   re-run the job: it reads the body from the API.
 - **`merge-gate` is the required check only a pull request into `main` can
   report.** Its job name in `ci.yml` is an expression, on purpose: do not
@@ -249,8 +249,9 @@ The method (instrument classes, fixture mining, harness rules) is skills-evals'
   untouched skills: every added file moves that skill's digest, which stales
   `skills.lock` in every consumer until re-pinned. On-touch only.
 - **CI enforces the above.** `scripts/check_skill_gates.py`, in the required
-  `pytest` check, fails a PR that misses them and keeps `docs/skill-impact.md`
-  append-only. The accepted `Eval:` forms are under "Rules" in that file and in
+  `pytest` check, fails a PR whose created, edited or removed SKILL.md lacks a new impact
+  entry, a PURPOSE.md or an Eval line in an accepted form, and keeps
+  `docs/skill-impact.md` append-only. The accepted `Eval:` forms are under "Rules" in that file and in
   the script's docstring.
 - **A rename is a removal plus a creation to that check** unless the basename
   is unchanged: a renamed skill needs a `remove` entry for the old name, a

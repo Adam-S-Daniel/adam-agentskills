@@ -15,7 +15,7 @@ follow the form below that applies. In a lockfile repo, a tag locked in
 
 A repo with `.github/workflows/actions.lock` uses the **lockfile** form, the
 target. A repo without one uses the **legacy** form until it migrates.
-Keep a repo legacy when actionlint meets `$/` refs there, when it has `./`
+Keep a repo legacy when its own CI runs an actionlint that refuses `$/` refs, when it has `./`
 refs into a checkout made at run time (`cms-platform`), or when it references
 a `cms-platform` composite action or calls a `cms-platform` reusable workflow.
 Do not add a `cms-platform` ref to a lockfile repo; if you find one there,
@@ -47,13 +47,16 @@ refuses `$/`: stop and report before adding a local action.
   `gh actions-lock --accept-moved`. It accepts every moved entry in the file,
   so then revert each third-party entry whose commit changed while its tag
   did not, and handle it by the moved third-party tag bullet below.
+- A stale third-party entry whose tag has not moved (the workflow now names
+  another tag): regenerate with `gh actions-lock --no-narrow`, then run the
+  history check and the 7-day rule on the new commit.
 - A moved third-party tag names a different commit, the sign of a retagged
   release (a floating tag such as `v4` moves by design, but is treated the
   same). Never accept it yourself: keep the previously locked commit
   (restore that entry's locked commit and leave the rest of the regenerated
   lockfile, or pin an exact tag that has not moved), and
-  report the old and new SHAs to the owner. `verify-actions-lock` keeps
-  failing on that entry: leave the pull request blocked for the owner, and
+  report the old and new SHAs to the owner. If you restore the locked commit,
+  `verify-actions-lock` keeps failing on that entry: leave the pull request blocked for the owner, and
   never run `--accept-moved` to clear it. If you switch to an exact tag that
   has not moved, run the history check and the 7-day rule on it, then
   regenerate.
@@ -63,14 +66,14 @@ refuses `$/`: stop and report before adding a local action.
 
 `uses: owner/repo@<full 40-hex commit SHA>`, with **no trailing version
 comment**: it goes stale and then misleads. Run the history check in
-*Resolving a tag* and the 7-day rule on every SHA you write. Except `Adam-S-Daniel/cms-platform`
+*Resolving a tag* on every SHA you write, and the 7-day rule on a third-party one. Except `Adam-S-Daniel/cms-platform`
 refs, which stay on their release tag (below).
 
 ## Cross-repo reusable workflows
 
 `jobs.<id>.uses` naming another repo takes a full commit SHA **in both
 forms**, with no trailing version comment: the lockfile does not cover it.
-Run the history check and the 7-day rule on that SHA too.
+Run the history check on that SHA too, and the 7-day rule if it is third-party.
 
 **Exception: `Adam-S-Daniel/cms-platform` refs stay on its release tag**,
 reusable workflows and composite actions alike. Do not rewrite them to a SHA:
@@ -103,6 +106,9 @@ anyone who can move the tag can also name that branch. `diverged`, `behind` or a
 and report.
 
 ## Wait 7 days after a third-party release
+
+The fleet's own actions and workflows (`Adam-S-Daniel/*`, `jodidaniel/*`) are
+exempt, as in CI; still run the history check on them.
 
 Pin the newest release, by version on the major line you use, that is not a
 draft or prerelease and was published at least 7 days ago. If two releases landed within the week, the previous one

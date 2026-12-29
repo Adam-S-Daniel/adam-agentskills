@@ -255,18 +255,16 @@ environment picks it up when its setup cache expires. A test holds the pin to th
 of `fleet-memory.sh` in this repo, so the two move together.
 
 The environment snapshot is cached after setup (about 7 days), so this route
-serves `base.md` as of setup time; the second group below refreshes it at each
-startup, and the plugin's hook stands aside while that script exists. "The second
+serves `base.md` as of setup time. The plugin's hook refreshes it at each startup,
+except in a project thread, which keeps the installed copy (ADR 0023). A session
+the plugin does not reach also keeps the setup copy until the cache expires. "The second
 reports `current`" holds only when both deliveries carry the same digest; a newer
 copy wins on its stamp and replaces the older one. Anyone else's session reads the
 repo stub alone, which is the intended state.
 
-The wiring has three groups, each with its own `matcher` and `timeout`. A
+The wiring has two groups, each with its own `matcher` and `timeout`. A
 `SessionStart` group runs `skills-bootstrap`, which fetches two registries and
-needs its 90 seconds. A second `SessionStart` group (`startup` only, 45 seconds)
-runs the fleet-guidance arm script that the setup script writes: it refreshes
-the guidance and, while the temporary experiment in ADR 0023 runs, picks which
-version the session gets. A `PreToolUse` group runs the `agent-checks` guard, a
+needs its 90 seconds. A `PreToolUse` group runs the `agent-checks` guard, a
 local check that wants 10 seconds. The two repo hooks cannot share a command:
 `exec` replaces the shell, so the first hook found would be the only one that
 ever ran.

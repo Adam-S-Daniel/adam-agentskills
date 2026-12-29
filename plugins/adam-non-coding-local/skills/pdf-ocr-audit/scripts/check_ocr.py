@@ -21,7 +21,6 @@ import os
 import csv
 import argparse
 import signal
-import subprocess
 from pathlib import Path
 
 
@@ -29,9 +28,13 @@ def ensure_pypdf():
     try:
         import pypdf  # noqa: F401
     except ImportError:
-        subprocess.check_call(
-            [sys.executable, "-m", "pip", "install", "--user", "pypdf", "-q"]
+        print(
+            "check_ocr.py needs pypdf. Install it, then run again:\n"
+            "    pip install --user pypdf==6.21.4\n"
+            "(inside a venv, drop --user)",
+            file=sys.stderr,
         )
+        sys.exit(2)
 
 
 ensure_pypdf()

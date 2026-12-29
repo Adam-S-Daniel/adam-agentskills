@@ -46,8 +46,10 @@ report before adding a local action.
   `gh actions-lock --accept-moved`. It accepts every moved entry in the file,
   so then revert each third-party entry whose commit changed while its tag
   did not, and handle it by the next bullet.
-- A moved third-party tag names a different commit, the sign of a retagged
-  release. Never accept it yourself: keep the previously locked commit
+- A floating tag (`v4`, `v1.2`) moves by design: replace it with the exact
+  `vX.Y.Z` tag, through the history check and the 7-day rule.
+- A moved exact third-party tag names a different commit, the sign of a
+  retagged release. Never accept it yourself: keep the previously locked commit
   (discard the lockfile change, or pin an exact tag that has not moved), and
   report the old and new SHAs to the owner. `verify-actions-lock` keeps
   failing on that entry: leave the pull request blocked for the owner, and
@@ -91,9 +93,9 @@ commit is in the upstream repo's own history:
 gh api repos/<owner>/<repo>/compare/<sha>...<default-branch> --jq .status
 ```
 
-`ahead` or `identical` passes. If the release's `target_commitish` is a
-branch other than the default (a backport, or a `releases/vN` branch),
-compare against that branch instead. `diverged`, `behind` or any other output, an error included: stop
+`ahead` or `identical` passes. A release cut from another branch (a
+backport, a `releases/vN` branch) reads `diverged`: stop and report it, since
+anyone who can move the tag can also name that branch. `diverged`, `behind` or any other output, an error included: stop
 and report.
 
 ## Wait 7 days after a third-party release

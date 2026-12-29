@@ -1,6 +1,6 @@
 ---
 name: pinning-github-actions
-description: "Pin GitHub Actions `uses:` refs the fleet's way: actions.lock or full SHA, reusable workflows, annotated tags, the cms-platform exception, the wait after a release. Use whenever you write or edit a `uses:` line: a new or changed workflow, composite action (action.yml/.yaml) or reusable-workflow call, an action bump, or regenerating actions.lock."
+description: "Pin GitHub Actions `uses:` refs the fleet's way: actions.lock or full SHA, reusable workflows, annotated tags, the cms-platform exception, release age. Use when writing, bumping or auditing a `uses:` line, regenerating actions.lock, or when verify-actions-lock, action-release-age or SHA pinning rejects a pin. Not for repo Actions settings (github-actions-repo-settings)."
 ---
 
 # Pinning GitHub Actions
@@ -17,6 +17,8 @@ target. A repo without one uses the **legacy** form until it migrates.
 Keep a repo legacy when actionlint meets `$/` refs there, when it has `./`
 refs into a checkout made at run time (`cms-platform`), or when it references
 a `cms-platform` composite action or calls a `cms-platform` reusable workflow.
+Do not add a `cms-platform` ref to a lockfile repo; if you find one there,
+stop and report it.
 
 ## Lockfile form
 
@@ -27,8 +29,7 @@ a `cms-platform` composite action or calls a `cms-platform` reusable workflow.
 - Write local actions `$/<path>`, not `./<path>`. A call to a reusable
   workflow in the same repo stays `./.github/workflows/<name>.yml`.
 - Then run `gh actions-lock --no-narrow` and commit the workflows and
-  `actions.lock` together. The lockfile covers every workflow, so a new one
-  must be onboarded.
+  `actions.lock` together. The lockfile covers every workflow.
 - **The runner runs whatever commit the lockfile names, even off the tag.**
   Review an `actions.lock` diff as you would a SHA pin. Require the
   `Adam-S-Daniel/verify-actions-lock` check and GitHub's Require lockfile
@@ -39,12 +40,13 @@ a `cms-platform` composite action or calls a `cms-platform` reusable workflow.
 ## Legacy form
 
 `uses: owner/repo@<full 40-hex commit SHA>`, with **no trailing version
-comment**: it goes stale and then misleads.
+comment**: it goes stale and then misleads. Except `Adam-S-Daniel/cms-platform`
+refs, which stay on their release tag (below).
 
 ## Cross-repo reusable workflows
 
 `jobs.<id>.uses` naming another repo takes a full commit SHA **in both
-forms**: no lockfile covers it, and nothing flags a tag there.
+forms**: the lockfile does not cover it.
 
 **Exception: `Adam-S-Daniel/cms-platform` refs stay on its release tag**,
 reusable workflows and composite actions alike. Do not rewrite them to a SHA:
@@ -63,13 +65,16 @@ the tag object. A lightweight tag prints one line.
 
 ## Wait 7 days after a third-party release
 
-Pin the newest release that is not a draft or prerelease and was published
-at least 7 days ago. If two releases landed within the week, the previous one
+Pin the newest release, by version on the major line you use, that is not a
+draft or prerelease and was published at least 7 days ago. If two releases landed within the week, the previous one
 may be too new as well.
 
 ```bash
 gh api repos/<owner>/<repo>/releases --jq '.[] | select(.draft or .prerelease | not) | "\(.tag_name) \(.published_at)"'
 ```
+
+It lists 30 per page; add `?per_page=100` for a busy repo. An action with no
+GitHub Releases: use the date of the tag's commit, or stop and ask.
 
 In CI, agent-checks' `action-release-age` refuses a third-party pin under 7
 days old. Exempt: the fleet's own actions (`Adam-S-Daniel/*`, `jodidaniel/*`),

@@ -97,10 +97,12 @@ while IFS= read -r root; do
     # launcher by default action and orphan the hook.
     # A signal that lands after the fork but before `hook_pid=$!` has run finds
     # no pid to forward to: the trap only records it, and the check right after
-    # the assignment forwards it, so the hook's own trap still runs.
+    # the assignment forwards it. One that lands before the fork ends the
+    # launcher without starting the hook.
     hook_pid=
     got_signal=
     trap 'got_signal=1; [[ ${hook_pid:-} =~ ^[0-9]+$ ]] && (( hook_pid > 1 )) && { kill -TERM "$hook_pid" 2>/dev/null; { wait "$hook_pid"; } 2>/dev/null; exit 0; }' HUP INT TERM
+    [[ -z "$got_signal" ]] || exit 0
     FLEET_GUIDANCE_OWNER=1 "$BASH" "$script" </dev/null &
     hook_pid=$!
     if [[ -n "$got_signal" ]] && [[ $hook_pid =~ ^[0-9]+$ ]] && (( hook_pid > 1 )); then

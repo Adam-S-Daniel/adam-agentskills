@@ -368,15 +368,19 @@ fetch fails.
 - **Cloud sessions are refreshed by the plugin hook again.** It no longer stands
   aside. An environment snapshot made earlier keeps its arm hook for up to about
   7 days; past the test's window that hook also installs `base.md`, so when both
-  run they install the same file.
+  run they install the same file. A cloud session the plugin does not reach loses
+  the per-session refresh the arm hook gave it and keeps the setup copy until the
+  snapshot expires, as before 2026-12-07.
 - **Project threads keep the block setup installed.** With
   `CLAUDE_CODE_MCP_SERVE_CHILD=1` the hook now acts as it does on a resume.
   Until this change it stood aside there because the arm hook file existed.
   Refreshing instead would run beside the three `emit-context.sh` parts and could
   give one session parts of two versions. The cost is unchanged: a project thread
   can load guidance as old as its snapshot.
-- **The test's records stay.** Nothing deletes or writes the laptop's
-  `arm-log.tsv` or a container's `fleet-guidance-arm/` folder.
+- **The test's records stay.** Nothing here deletes or writes the laptop's
+  `arm-log.tsv` or a container's `fleet-guidance-arm/` folder. An arm hook left in
+  an older snapshot still adds `outside-window` rows to its own container's log,
+  so read those logs by date.
 - **One gap, accepted:** a machine whose last session installed the trimmed file
   keeps it while every fetch fails, because the bundled copy carries stamp 0. The
   first fetch that works replaces it.

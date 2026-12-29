@@ -32,11 +32,15 @@ report before adding a local action.
 - Write local actions `$/<path>`, not `./<path>`. A call to a reusable
   workflow in the same repo stays `./.github/workflows/<name>.yml`.
 - Then run `gh actions-lock --no-narrow` and commit the workflows and
-  `actions.lock` together. The lockfile covers every workflow.
+  `actions.lock` together. The lockfile covers every workflow. For each commit
+  `actions.lock` adds or changes for a third-party action, run the history
+  check in *Resolving a tag*; stop and report on anything but `ahead` or
+  `identical`.
 - **The runner runs whatever commit the lockfile names, even off the tag.**
-  Review an `actions.lock` diff as you would a SHA pin. Require the
+  Review an `actions.lock` diff as you would a SHA pin. Both the
   `Adam-S-Daniel/verify-actions-lock` check and GitHub's Require lockfile
-  policy.
+  policy must be required (managed in repo-settings); if a lockfile repo
+  lacks either, report it rather than changing settings.
 - A moved tag of the fleet's own actions (`Adam-S-Daniel/*`, `jodidaniel/*`):
   `gh actions-lock --accept-moved`. It accepts every moved entry in the file,
   so then revert each third-party entry whose commit changed while its tag
@@ -44,7 +48,12 @@ report before adding a local action.
 - A moved third-party tag names a different commit, the sign of a retagged
   release. Never accept it yourself: keep the previously locked commit
   (discard the lockfile change, or pin an exact tag that has not moved), and
-  report the old and new SHAs to the owner. `reachability-unknown` means the API did not answer: re-run.
+  report the old and new SHAs to the owner. `verify-actions-lock` keeps
+  failing on that entry: leave the pull request blocked for the owner, and
+  never run `--accept-moved` to clear it. If you switch to an exact tag that
+  has not moved, run the history check and the 7-day rule on it, then
+  regenerate.
+- `reachability-unknown` means the API did not answer: re-run.
 
 ## Legacy form
 
@@ -82,7 +91,8 @@ gh api repos/<owner>/<repo>/compare/<sha>...<default-branch> --jq .status
 ```
 
 `ahead` or `identical` passes (for a backport, compare against its release
-branch). `diverged` or `behind`: stop and report.
+branch). `diverged`, `behind` or any other output, an error included: stop
+and report.
 
 ## Wait 7 days after a third-party release
 

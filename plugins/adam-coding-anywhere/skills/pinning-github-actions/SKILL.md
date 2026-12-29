@@ -1,13 +1,14 @@
 ---
 name: pinning-github-actions
-description: "Pin GitHub Actions `uses:` refs the fleet's way: actions.lock or full SHA, reusable workflows, annotated tags, the cms-platform exception, the wait after a release. Use whenever you write or edit a `uses:` line: a new or changed workflow, composite action (action.yml/.yaml) or reusable-workflow call, an action bump, a Dependabot actions PR, or regenerating actions.lock."
+description: "Pin GitHub Actions `uses:` refs the fleet's way: actions.lock or full SHA, reusable workflows, annotated tags, the cms-platform exception, the wait after a release. Use whenever you write or edit a `uses:` line: a new or changed workflow, composite action (action.yml/.yaml) or reusable-workflow call, an action bump, or regenerating actions.lock."
 ---
 
 # Pinning GitHub Actions
 
 Reasons and tool behavior: [_agent-guidance ADR 0024](https://github.com/Adam-S-Daniel/_agent-guidance/blob/main/docs/decisions/0024-actions-pin-through-lockfiles.md).
 These rules cover `.github/workflows/`, `.github/actions/` and every `action.yml`/`action.yaml`.
-The repository's `sha_pinning_required: true` setting stays on.
+Never turn off a repository's `sha_pinning_required` setting to get a pin through;
+follow the form below that applies.
 
 ## Which form
 

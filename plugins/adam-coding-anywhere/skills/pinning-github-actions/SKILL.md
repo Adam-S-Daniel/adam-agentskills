@@ -36,7 +36,8 @@ report before adding a local action.
   `actions.lock` adds or changes for a third-party action, run the history
   check in *Resolving a tag*; stop and report on anything but `ahead` or
   `identical`. A changed commit under an unchanged tag is a moved tag: handle
-  it by the moved-tag bullets, whatever the history check says.
+  it by the moved third-party tag bullet below, whatever the history check
+  says.
 - **The runner runs whatever commit the lockfile names, even off the tag.**
   Review an `actions.lock` diff as you would a SHA pin. Both the
   `Adam-S-Daniel/verify-actions-lock` check and GitHub's Require lockfile
@@ -45,11 +46,10 @@ report before adding a local action.
 - A moved tag of the fleet's own actions (`Adam-S-Daniel/*`, `jodidaniel/*`):
   `gh actions-lock --accept-moved`. It accepts every moved entry in the file,
   so then revert each third-party entry whose commit changed while its tag
-  did not, and handle it by the next bullet.
-- A floating tag (`v4`, `v1.2`) moves by design: replace it with the exact
-  `vX.Y.Z` tag, through the history check and the 7-day rule.
-- A moved exact third-party tag names a different commit, the sign of a
-  retagged release. Never accept it yourself: keep the previously locked commit
+  did not, and handle it by the moved third-party tag bullet below.
+- A moved third-party tag names a different commit, the sign of a retagged
+  release (a floating tag such as `v4` moves by design, but is treated the
+  same). Never accept it yourself: keep the previously locked commit
   (discard the lockfile change, or pin an exact tag that has not moved), and
   report the old and new SHAs to the owner. `verify-actions-lock` keeps
   failing on that entry: leave the pull request blocked for the owner, and

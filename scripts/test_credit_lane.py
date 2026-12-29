@@ -379,6 +379,57 @@ def test_the_last_week_before_expiry_gets_everything_left(tmp_path):
     assert verdict["open"] is True
 
 
+def _on_pace_world(tmp_path, now, elapsed=0.57):
+    w = World(tmp_path, now=now)
+    w.write_usage(usage_doc([window("seven_day", "overall", 6, elapsed, now=now)], now=now))
+    w.write_config(config_doc())
+    return w
+
+
+def test_a_grants_last_seven_days_open_the_lane_on_pace(tmp_path):
+    expires = dt.datetime(2026, 11, 7, tzinfo=UTC)
+    before = _on_pace_world(tmp_path, expires - dt.timedelta(days=7, seconds=1))
+    assert_closed(before.verdict(), "on pace")
+    before.now = expires - dt.timedelta(days=7)
+    before.write_usage(usage_doc([window("seven_day", "overall", 6, 0.05, now=before.now)],
+                                 now=before.now))
+    before.ledger(before.now - dt.timedelta(days=9), 80)
+    verdict = before.verdict()
+    assert verdict["open"] is True and verdict["spend_all"] is False
+    assert verdict["reason"].startswith("$110.00 of credit expires 2026-11-07T00:00:00Z")
+    assert gate.allowance_left(verdict) == "110.00"
+    assert "$110.00 left to spend before it expires" in gate._open_context(verdict)
+
+
+def test_the_expiring_grant_stops_at_the_reserve_and_spares_the_next_grant(tmp_path):
+    # Nov 6: the Nov 5 assumed grant overlaps the one that expires Nov 7.
+    w = _on_pace_world(tmp_path, dt.datetime(2026, 11, 6, 12, 0, tzinfo=UTC))
+    w.ledger(w.now - dt.timedelta(days=9), 189)
+    assert w.verdict()["expiring_usd"] == 1
+    w.ledger(w.now - dt.timedelta(hours=1), 1)
+    verdict = w.verdict()
+    assert verdict["remaining_grant_usd"] == 210
+    assert_closed(verdict, "on pace")
+
+
+def test_the_expiring_rule_ignores_the_weekly_allowance(tmp_path):
+    # Spent this week across two grants, more than this week's allowance.
+    w = _on_pace_world(tmp_path, dt.datetime(2026, 11, 6, 12, 0, tzinfo=UTC))
+    w.ledger(w.now - dt.timedelta(hours=2), 150, grant_expires="2026-12-05T08:00:00Z")
+    w.ledger(w.now - dt.timedelta(hours=1), 150)
+    verdict = w.verdict()
+    assert verdict["spent_this_week_usd"] > verdict["allowance_usd"]
+    assert verdict["open"] is True and verdict["expiring_usd"] == 40
+
+
+def test_a_closed_lane_looks_again_when_a_grants_last_days_begin(tmp_path):
+    # Half the week is 3 days off; the last 7 days of the grant begin in one.
+    w = _on_pace_world(tmp_path, dt.datetime(2026, 10, 30, tzinfo=UTC), elapsed=0.07)
+    verdict = w.verdict()
+    assert verdict["open"] is False
+    assert verdict["next_check_at"] == "2026-10-31T00:00:00Z"
+
+
 def test_the_cost_report_wins_when_it_is_larger_than_the_ledger(world):
     world.ledger(NOW - dt.timedelta(days=9), 10)
     world.write_usage(usage_doc(AHEAD, costs=[
@@ -494,7 +545,7 @@ def run_gate(env, *args, stdin=""):
 
 def test_status_json_prints_every_field_and_exits_zero(world):
     out = json.loads(run_gate(world.env(), "status", "--json"))
-    assert set(out) == {"open", "reason", "spend_all", "allowance_usd", "spent_this_week_usd",
+    assert set(out) == {"open", "reason", "spend_all", "expiring_usd", "allowance_usd", "spent_this_week_usd",
                         "remaining_grant_usd", "active_grant_expires", "next_check_at",
                         "windows"}
     world.usage.unlink()

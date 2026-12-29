@@ -81,7 +81,8 @@ keeps spending during the week from shrinking that week's own allowance. The
 only as a ceiling: the lane still opens only on the two conditions above.
 **Leftover credit is deliberately NOT spent just because a grant is about to
 expire.** While the subscription still has room, an expiring balance is let go
-(owner decision, 2026-10-08), so there is no end-of-grant rule.
+(owner decision, 2026-10-08), so there is no end-of-grant rule. (Reversed on
+2026-12-28: see "Update, 2026-12-28" below.)
 When the lane would open but this week's ledger spend has reached the
 allowance, it stays closed with reason `weekly-allowance-used`. `spend_all`
 ignores the allowance; an empty grant still closes the lane.
@@ -149,6 +150,23 @@ the gate and prints one line only when the lane flips open or closed.
   sit under `hooks/`, and `bin/` is gated since ADR 0017.
 - The lane depends on the collector keeping `usage.json` fresh; when it stops,
   the lane closes.
+
+## Update, 2026-12-28: a grant's last 7 days open the lane
+
+The owner reversed the rule that let leftover credit expire. December's grant
+had about $190 left with a week to run, and the week was on pace, so the lane
+would have stayed closed until it lapsed.
+
+- In the last 7 days before a grant expires, the lane is open whatever the
+  weekly pace, while that grant has more than $10 left. The weekly allowance
+  does not apply to that money.
+- The $10 is a reserve. The cost report lags, and a run past the end of the
+  grant would draw on credit the owner bought.
+- Only the expiring grant counts. Spend is already attributed to the earliest
+  expiry first, so a newer grant that overlaps it is left to the ordinary rule.
+- A closed verdict's `next_check_at` is never later than the start of a
+  grant's last 7 days, so an open session notices.
+- `status --json` gains `expiring_usd`, what the rule can still spend.
 
 ## Limits
 

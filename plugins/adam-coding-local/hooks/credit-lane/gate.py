@@ -2,12 +2,13 @@
 """gate.py - is the API-credit lane open right now? (ADR 0018)
 
 The owner's rule: use the API credit when a weekly subscription window is more
-than half elapsed and ahead of pace; at 98% or more, spend everything left.
+than half elapsed and ahead of pace; at 98% or more, spend everything left. In
+a grant's last 7 days, use what is left of it whatever the pace.
 
 Subcommands:
 
   status [--json | --line]
-      --json  {open, reason, spend_all, allowance_usd, spent_this_week_usd,
+      --json  {open, reason, spend_all, expiring_usd, allowance_usd, spent_this_week_usd,
               remaining_grant_usd, active_grant_expires, next_check_at,
               windows: [...]}
       --line  one line for the shell callers:
@@ -57,6 +58,11 @@ WEEK_SECONDS = 604800
 STALE_USAGE = dt.timedelta(minutes=15)
 RECHECK = dt.timedelta(minutes=15)
 SPEND_ALL_PCT = 98.0
+# In a grant's last EXPIRING, what is left of it opens the lane whatever the
+# pace, down to EXPIRING_RESERVE_USD: the cost report lags, and past the grant
+# a run would draw on purchased credit.
+EXPIRING = dt.timedelta(days=7)
+EXPIRING_RESERVE_USD = 10.0
 # An assumed grant is the same grant as an explicit one whose `granted` lies
 # within this many days of the assumed arrival (a grant that arrived late).
 SAME_GRANT_DAYS = 15
@@ -411,8 +417,8 @@ def _describe(window):
 
 
 def _closed(reason, now, **extra):
-    verdict = {"open": False, "reason": reason, "spend_all": False, "allowance_usd": 0.0,
-               "spent_this_week_usd": 0.0, "remaining_grant_usd": 0.0,
+    verdict = {"open": False, "reason": reason, "spend_all": False, "expiring_usd": 0.0,
+               "allowance_usd": 0.0, "spent_this_week_usd": 0.0, "remaining_grant_usd": 0.0,
                "active_grant_expires": None, "next_check_at": iso(now + RECHECK), "windows": []}
     verdict.update(extra)
     return verdict
@@ -508,10 +514,18 @@ def _evaluate(env, now):
 
     spend_all = any(w["spend_all"] for w in windows)
     opening = [w for w in windows if w["ahead_of_pace"] or w["spend_all"]]
-    common = {"spend_all": False, "allowance_usd": round(allowance, 4),
+    # A grant's last days: what is left of it, less the reserve. Spend goes to
+    # the earliest expiry first, so this never reaches into a later grant.
+    ending = [g for g in live if g["expires"] - now <= EXPIRING]
+    expiring = sum(max(0.0, remaining[_key(g["expires"])] - EXPIRING_RESERVE_USD) for g in ending)
+    common = {"spend_all": False, "expiring_usd": round(expiring, 4), "allowance_usd": round(allowance, 4),
               "spent_this_week_usd": round(spent_this_week, 4),
               "remaining_grant_usd": round(remaining_total, 4),
               "active_grant_expires": iso(live[0]["expires"]), "windows": _public(windows)}
+
+    if expiring > 0 and not spend_all:
+        reason = f"${expiring:.2f} of credit expires {iso(ending[0]['expires'])}, spend it whatever the pace"
+        return dict(common, open=True, reason=reason, next_check_at=iso(now + RECHECK))
 
     if not opening:
         reason = "on pace: " + "; ".join(_describe(w) for w in windows)
@@ -521,6 +535,8 @@ def _evaluate(env, now):
             check = min(later) if later else now + RECHECK
         else:
             check = now + RECHECK
+        check = min([check] + [g["expires"] - EXPIRING for g in grants
+                               if now < g["expires"] - EXPIRING])
         return dict(common, open=False, reason=reason, next_check_at=iso(check))
 
     first = next((w for w in opening if w["spend_all"]), opening[0]) if spend_all else opening[0]
@@ -537,6 +553,8 @@ def _evaluate(env, now):
 def allowance_left(verdict):
     if verdict.get("spend_all"):
         return "spend-all"
+    if verdict.get("expiring_usd", 0.0) > 0:
+        return f"{verdict['expiring_usd']:.2f}"
     left = max(0.0, verdict.get("allowance_usd", 0.0) - verdict.get("spent_this_week_usd", 0.0))
     return f"{left:.2f}"
 
@@ -617,6 +635,7 @@ def _hook_answer(event, text):
 
 def _open_context(verdict):
     budget = ("spend everything left in the grant" if verdict["spend_all"]
+              else f"${allowance_left(verdict)} left to spend before it expires" if verdict["expiring_usd"] > 0
               else f"${allowance_left(verdict)} left of this week's allowance")
     return "\n".join([
         f"API-credit lane OPEN: {verdict['reason']}; {budget}.",

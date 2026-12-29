@@ -35,7 +35,8 @@ report before adding a local action.
   `actions.lock` together. The lockfile covers every workflow. For each commit
   `actions.lock` adds or changes for a third-party action, run the history
   check in *Resolving a tag*; stop and report on anything but `ahead` or
-  `identical`.
+  `identical`. A changed commit under an unchanged tag is a moved tag: handle
+  it by the moved-tag bullets, whatever the history check says.
 - **The runner runs whatever commit the lockfile names, even off the tag.**
   Review an `actions.lock` diff as you would a SHA pin. Both the
   `Adam-S-Daniel/verify-actions-lock` check and GitHub's Require lockfile
@@ -90,8 +91,9 @@ commit is in the upstream repo's own history:
 gh api repos/<owner>/<repo>/compare/<sha>...<default-branch> --jq .status
 ```
 
-`ahead` or `identical` passes (for a backport, compare against its release
-branch). `diverged`, `behind` or any other output, an error included: stop
+`ahead` or `identical` passes. If the release's `target_commitish` is a
+branch other than the default (a backport, or a `releases/vN` branch),
+compare against that branch instead. `diverged`, `behind` or any other output, an error included: stop
 and report.
 
 ## Wait 7 days after a third-party release

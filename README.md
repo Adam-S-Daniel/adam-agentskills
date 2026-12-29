@@ -272,7 +272,8 @@ WSL distro that is already running. Logs are under `~/.cache/clone-sync/`.
 #### API-credit lane (Claude Code only)
 
 When a weekly subscription window is more than half elapsed and ahead of pace,
-or at 98% or more, `adam-coding-local` tells Claude Code sessions to delegate
+or at 98% or more, or a credit grant is in its last 7 days with more than $10
+left, `adam-coding-local` tells Claude Code sessions to delegate
 with `claude-credit -p "<task>"` instead of the Agent tool, and the child is
 billed to the owner's monthly API credit grant through workload identity
 federation

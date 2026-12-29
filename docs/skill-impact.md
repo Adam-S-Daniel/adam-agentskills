@@ -65,7 +65,7 @@ no backfill is planned; the file adds the fields git does not capture.
 ## 2026-12-29 — adam-coding-anywhere/pinning-github-actions — create
 - Motivation: [_agent-guidance#713](https://github.com/Adam-S-Daniel/_agent-guidance/issues/713), Adam's 2026-12-09 decision: the fleet guidance's pinning section moves into a skill
 - Change: new skill, rewritten from `github-actions-sha-pinning` (removed in cms-platform#1017); plugin 2.1.3 -> 2.2.0
-- Eval: not run yet — fixtures `lockfile-repo` and `new-workflow` under `evals/pinning-github-actions/` in skills-evals ([skills-evals#1593](https://github.com/Adam-S-Daniel/skills-evals/pull/1593)); no with_skill or without_skill counts exist
+- Eval: local runs on the owner's laptop under /login, Sonnet 5.6, 3 trials per arm, skill at 62ade81 ([skills-evals#1593](https://github.com/Adam-S-Daniel/skills-evals/pull/1593) fixtures). Overall `with_skill` objective 16/21, `without_skill` 15/21. `new-workflow` (run 20261229T182700Z-c61a55): with_skill 12/12, without_skill 9/12 (every no-skill trial added a trailing version comment). `lockfile-repo` (run 20261229T182347Z-504fab): with_skill 4/9, judge 6.3/10; without_skill 6/9, judge 7.6/10. The with-skill loss came from the skill's actionlint stop firing on the laptop's own actionlint although the fixture repo runs none; that line now applies only when the repo's own CI runs actionlint. `local-action-uses-dollar-form` failed in all 6 lockfile runs, and `release-notes-workflow-parses` passed in runs that wrote no file: both checks need fixing in skills-evals. About 0.24 points, subscription.
 - Outcome: pending review
 
 ## 2026-12-29 — adam-non-coding-local/pdf-ocr-audit — edit

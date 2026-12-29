@@ -19,8 +19,8 @@ Keep a repo legacy when actionlint meets `$/` refs there, when it has `./`
 refs into a checkout made at run time (`cms-platform`), or when it references
 a `cms-platform` composite action or calls a `cms-platform` reusable workflow.
 Do not add a `cms-platform` ref to a lockfile repo; if you find one there,
-stop and report it. A lockfile repo where actionlint refuses `$/`: stop and
-report before adding a local action.
+stop and report it. A lockfile repo whose own CI runs an actionlint that
+refuses `$/`: stop and report before adding a local action.
 
 ## Lockfile form
 

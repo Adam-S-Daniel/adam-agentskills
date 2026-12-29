@@ -1596,8 +1596,10 @@ def test_claude_code_json_wires_the_install_hook_in_two_groups():
     # startup installs; resume and fork keep an installed block, so a resumed
     # session is not handed a second, different copy of the guidance. clear and
     # compact stay out: the block was installed when the session began. The third
-    # group prints the block (test_fleet_guidance_context.py).
-    assert [g["matcher"] for g in groups] == ["startup", "resume|fork", "startup|clear|compact"]
+    # group prints the block (test_fleet_guidance_context.py) and the fourth the
+    # reply rules (test_fleet_reply_rules.py).
+    assert [g["matcher"] for g in groups] == [
+        "startup", "resume|fork", "startup|clear|compact", "startup|clear|compact"]
     script = "${CLAUDE_PLUGIN_ROOT}/hooks/fleet-guidance/on-session-start.sh"
     for group, extra in zip(groups[:2], ([], ["--keep-installed"])):
         assert len(group["hooks"]) == 1
@@ -1612,7 +1614,7 @@ def test_claude_code_json_wires_the_install_hook_in_two_groups():
 
 
 @pytest.mark.parametrize("source, expected", [
-    ("startup", [0, 2]), ("resume", [1]), ("fork", [1]), ("clear", [2]), ("compact", [2])])
+    ("startup", [0, 2, 3]), ("resume", [1]), ("fork", [1]), ("clear", [2, 3]), ("compact", [2, 3])])
 def test_each_session_start_source_reaches_the_groups_meant_for_it(source, expected):
     # Claude Code reads a matcher of [A-Za-z0-9_|] only as an exact name or a
     # |-separated list of exact names.
@@ -1661,7 +1663,7 @@ def test_the_bare_bash_rule_accepts_the_env_bash_command():
     assert errors == []
     config = json.loads(CLAUDE_CODE_JSON.read_text(encoding="utf-8"))
     assert check_consistency._bare_bash_hooks(config) == 0
-    # Negative control: a command with a bare `bash` first is reported (all five
+    # Negative control: a command with a bare `bash` first is reported (all six
     # SessionStart commands; the write-marker hook is in hooks/hooks.json).
     bare = json.loads(CLAUDE_CODE_JSON.read_text(encoding="utf-8").replace("/usr/bin/env bash", "bash"))
-    assert check_consistency._bare_bash_hooks(bare) == 5
+    assert check_consistency._bare_bash_hooks(bare) == 6

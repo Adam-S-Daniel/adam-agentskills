@@ -35,7 +35,7 @@ refuses `$/`: stop and report before adding a local action.
   Before you commit, run the history check in *Resolving a tag* on each commit
   `actions.lock` adds or changes, the fleet's own actions included; stop and
   report on anything but `ahead` or `identical`. Then commit the workflows and
-  `actions.lock` together. A changed commit under an unchanged tag is a moved tag: handle
+  `actions.lock` together. A third-party entry whose commit changed under an unchanged tag is a moved tag: handle
   it by the moved third-party tag bullet below, whatever the history check
   says.
 - **The runner runs whatever commit the lockfile names, even off the tag.**
@@ -92,14 +92,16 @@ git ls-remote https://github.com/<owner>/<repo> 'refs/tags/<tag>' 'refs/tags/<ta
 ```
 
 An annotated tag prints two lines. Pin the `^{}` one, the commit; the other is
-the tag object. A lightweight tag prints one line.
+the tag object. A lightweight tag prints one line. Use only lines whose ref is exactly
+`refs/tags/<tag>` or `refs/tags/<tag>^{}`; any other line: stop and report.
 
 A release's age does not vouch for a tag moved after it. Check that the
 commit is in the upstream repo's own history:
 
 ```bash
 gh api repos/<owner>/<repo> --jq .default_branch   # stop if empty or an error
-gh api repos/<owner>/<repo>/compare/<sha>...<default-branch> --jq .status
+gh api repos/<owner>/<repo>/branches/<default-branch> --jq .commit.sha   # <head>; stop if empty or an error
+gh api repos/<owner>/<repo>/compare/<sha>...<head> --jq .status
 ```
 
 `ahead` or `identical` passes. A release cut from another branch (a

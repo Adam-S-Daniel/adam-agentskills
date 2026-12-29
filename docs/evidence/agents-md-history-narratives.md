@@ -54,3 +54,66 @@ skills-evals' `DESIGN.md` ("`claude plugin eval`", assessed 2026-08-30)
 decided to monitor Claude Code 2.1.269+'s `claude plugin eval` rather than
 wrap it: no scriptable grader, so it cannot host the objective scorers.
 Whether to revisit it is the owner's call.
+
+## `autoMemoryDirectory` and machine-dependent paths (the setting is retired here)
+
+- A path setting that accepts only absolute or `~/` paths
+  (`autoMemoryDirectory` is one) cannot name a checkout portably. Don't assume a `~/repos/<name>` path resolves
+  identically on every machine just because repos "live at `~/repos/<name>` everywhere" — the fleet
+  guidance's "Workstation layout" section (Windows `D:\repos\<owner>\<repo>`,
+  WSL `~/repos/<repo>`) is the counterexample (the sync-skills failure it caused is in the evidence
+  file linked above). Check the resolved path on the machine in front of you;
+  never encode a repo location as a constant.
+
+## Why a skill-removal pull request can edit the layout file
+
+file in the same change, by hand or with a JSON parser — skills-evals'
+  `scripts/retire_skill.py` edits it that way so a skill-removal pull request
+  can pass these checks with no human edit. Do not re-inline the table.
+
+## The one test file that does run directly
+
+- **`python3 scripts/test_<x>.py` cannot fail, so never verify with it.** This
+  is the fleet guidance's "Prove the verifier can fail first" rule. Its
+  worked example there is `test_foo.py` (this repo's own deleted example is in
+  the evidence file linked above). Repo-specific facts: unless a test
+  file ends in an `if __name__ == "__main__"` block that invokes a runner,
+  running it directly imports the module and exits 0 having asserted nothing.
+  None of the `scripts/test_*.py` files has such a block, so every one is that
+  trap.
+  Exactly one test file in the repo does not:
+  `plugins/adam-non-coding-local/skills/rename-pdfs/scripts/test_extract_pdf_context.py`
+  ends with `unittest.main()`, and running THAT one directly really does run
+  its tests — which is why the habit to build is naming the runner rather than
+  auditing each file for a footer.
+
+## Why each skill change is recorded
+
+change (for a rejection, a follow-up commit linking the closed PR). Git
+  records what landed; that file records motivation, eval result, and what
+  was tried and turned down, which is the part the next session cannot
+  re-derive.
+
+## The unsupported skill limit
+
+- **A number a skill tells an agent to act on has its basis in
+  `PURPOSE.md`:** the data, the rule and the date it was derived, or the
+  owner's decision and its date. With neither it is a guess; derive it or
+  drop it (one skill shipped a 15-minute limit nothing supported, and the
+  data put it at 8).
+
+## What the privacy scan covers
+
+- The fleet's `agent-checks` job (a required check, `.github/workflows/agent-checks.yml`,
+  running the synced `.githooks/agent-checks`) covers privacy: it scans each
+  pull request's and push's added lines, commit messages and identities,
+  branch name, and pull request title and body against the `PRIVACY_DENYLIST`
+  repository secret, and prints only the place and a pattern number, never the
+  matched text. Never commit the list. This repo has no privacy job of its
+  own. A run with no secret (a fork pull request) warns instead of failing,
+  and nothing rescans the whole tree, so a pattern added to the secret checks
+  only changes made after it.
+
+## What the lockfile verify step tolerates
+
+The `pytest` job's "Verify action lockfile" step is the shared action [`Adam-S-Daniel/verify-actions-lock`](https://github.com/Adam-S-Daniel/verify-actions-lock); it runs only when a PR touches workflow dependencies and fails on any `--verify` finding except `cooldown-config-ignored` (dependabot.yml's cooldown `exclude`, which the tool ignores). It is not the only guard: the runner rejects forged pins, and GitHub's Require lockfile policy is on.

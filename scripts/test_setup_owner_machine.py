@@ -258,7 +258,8 @@ def run_launcher(tmp_path: Path, launcher: Path, registry=None, env_extra=None) 
         (home / ".claude" / "plugins" / "installed_plugins.json").write_text(
             json.dumps(registry), encoding="utf-8")
     env = dict(os.environ, HOME=str(home))
-    for name in ("FLEET_GUIDANCE_OWNER", "CODEX_HOME", "CLAUDE_CONFIG_DIR", "FLEET_GUIDANCE_PAYLOAD"):
+    for name in ("FLEET_GUIDANCE_OWNER", "CODEX_HOME", "CLAUDE_CONFIG_DIR", "FLEET_GUIDANCE_PAYLOAD",
+                 "FLEET_GUIDANCE_SKIP"):
         env.pop(name, None)
     env.update(env_extra or {})
     return subprocess.run([shutil.which("bash") or "bash", str(launcher)],

@@ -31,11 +31,11 @@ refuses `$/`: stop and report before adding a local action.
   reusable-workflow call is different: see below.
 - Write local actions `$/<path>`, not `./<path>`. A call to a reusable
   workflow in the same repo stays `./.github/workflows/<name>.yml`.
-- Then run `gh actions-lock --no-narrow` and commit the workflows and
-  `actions.lock` together. The lockfile covers every workflow. For each commit
-  `actions.lock` adds or changes for a third-party action, run the history
-  check in *Resolving a tag*; stop and report on anything but `ahead` or
-  `identical`. A changed commit under an unchanged tag is a moved tag: handle
+- Then run `gh actions-lock --no-narrow`. The lockfile covers every workflow.
+  Before you commit, run the history check in *Resolving a tag* on each commit
+  `actions.lock` adds or changes, the fleet's own actions included; stop and
+  report on anything but `ahead` or `identical`. Then commit the workflows and
+  `actions.lock` together. A changed commit under an unchanged tag is a moved tag: handle
   it by the moved third-party tag bullet below, whatever the history check
   says.
 - **The runner runs whatever commit the lockfile names, even off the tag.**
@@ -46,7 +46,9 @@ refuses `$/`: stop and report before adding a local action.
 - A stale or moved pin of the fleet's own actions (`Adam-S-Daniel/*`, `jodidaniel/*`):
   `gh actions-lock --accept-moved`. It accepts every moved entry in the file,
   so then revert each third-party entry whose commit changed while its tag
-  did not, and handle it by the moved third-party tag bullet below.
+  did not, and handle it by the moved third-party tag bullet below. Run the
+  history check on every entry it changed that you keep, and the 7-day rule on
+  any third-party one.
 - A stale third-party entry whose tag has not moved (the workflow now names
   another tag): regenerate with `gh actions-lock --no-narrow`, then run the
   history check and the 7-day rule on the new commit.

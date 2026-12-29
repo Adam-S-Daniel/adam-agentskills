@@ -385,6 +385,29 @@ fetch fails.
   keeps it while every fetch fails, because the bundled copy carries stamp 0. The
   first fetch that works replaces it.
 
+## Update 2026-12-29: reply rules go to the main session only
+
+Rules about replies to the owner (link anything you name, give paste text in
+full, use `adam-writing-style`) sat in `base.md`, so every subagent that loads
+user memory carried about 1 KB of rules for replies it never writes
+([_agent-guidance#710](https://github.com/Adam-S-Daniel/_agent-guidance/issues/710)).
+A skill does not fit: a reply rule applies on almost every turn.
+
+`emit-reply-rules.sh` prints them from `reply-rules.md` on `startup`, `clear`
+and `compact`. A SessionStart hook's output goes to the session that started,
+not to its subagents.
+
+- **`reply-rules.md` is the only copy**, edited here. A copy in
+  `_agent-guidance` would need a fetch or a drift check for text that rarely
+  changes. The cost: each edit waits on the plugin runtime review and needs a
+  version bump.
+- **Codex loses these rules.** Codex support is best effort, and a hook in
+  `hooks/hooks.json` would bring a trust prompt (ADR 0017).
+- **A session without this plugin gets none of them.** `base.md` reaches a few
+  such sessions through the cloud setup script.
+- **Order:** this ships before `base.md` drops the text. In between, a session
+  carries the rules twice, which is harmless.
+
 ## Alternatives considered
 
 - **Bundle `base.md` and sync it by opening a pull request for each change.**

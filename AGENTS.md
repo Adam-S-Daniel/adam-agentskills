@@ -115,6 +115,7 @@ what it does):
   refreshed only in a pull request and never edited here; a refresh of the
   script waits on the plugin runtime review, and a refresh of the fallback to
   current `main` does not.
+  `reply-rules.md` has no upstream: edit it here.
 - `github-write-marker/` is a verbatim copy of `_agent-guidance`'s
   `.claude/hooks/github-write-marker.sh` under the same refresh rule.
 - `cloud-safety/` is Claude-only.

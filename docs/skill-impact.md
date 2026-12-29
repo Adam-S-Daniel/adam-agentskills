@@ -62,6 +62,12 @@ no backfill is planned; the file adds the fields git does not capture.
 
 ---
 
+## 2026-12-29 — adam-non-coding-local/pdf-ocr-audit — edit
+- Motivation: [adam-agentskills#271](https://github.com/Adam-S-Daniel/adam-agentskills/issues/271): `check_ocr.py` silently ran an unpinned `pip install --user pypdf` when `pypdf` was missing. Correction class `safety-gap`
+- Change: without `pypdf` the script installs nothing, prints the pinned command SKILL.md gives and exits 2; plugin 1.0.10 -> 1.0.11
+- Eval: none — SKILL.md is unchanged and no eval was run for this script fix; this edit restarts the skill's evidence
+- Outcome: pending review
+
 ## 2026-12-28 — adam-coding-anywhere/workflow-path-audit — edit
 - Motivation: [adam-agentskills#276](https://github.com/Adam-S-Daniel/adam-agentskills/issues/276), from the 2026-12-28 prompt-audit dry run: the early-skip check offered `workflow_dispatch`, which the example always runs in full. Correction class `contradiction` (eval-protected skill)
 - Change: the check names only a draft PR and says why a dispatch cannot show the skip; plugin 2.1.2 -> 2.1.3

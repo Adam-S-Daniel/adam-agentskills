@@ -6799,7 +6799,17 @@ def _path_farm(tmp_path: Path, omit: str) -> str:
             pytest.skip(f"{tool} is not on PATH, so a PATH farm cannot be built")
         link = farm / tool
         if not link.exists():
-            link.symlink_to(found)
+            if tool == "rm":
+                # Claude Code puts a check named `rm` first on PATH that runs
+                # the next rm on PATH; linked alone here it finds none and
+                # removes nothing. Call rm on the PATH this run started with,
+                # which keeps that check in force.
+                link.write_text(
+                    f"#!/bin/sh\nPATH={shlex.quote(os.environ['PATH'])}\n"
+                    'export PATH\nexec rm "$@"\n', encoding="utf-8")
+                link.chmod(0o755)
+            else:
+                link.symlink_to(found)
     assert shutil.which(omit, path=str(farm)) is None
     return str(farm)
 
@@ -14073,6 +14083,7 @@ def test_owner_block_installs_with_the_stamp_and_the_session_home(tmp_path):
                       encoding="utf-8")
     env = dict(os.environ, PATH=f"{stubs}{os.pathsep}{os.environ['PATH']}",
                FLEET_GUIDANCE_RECEIPT="0")
+    env.pop("FLEET_GUIDANCE_SKIP", None)  # a slim cloud environment sets it
     proc = subprocess.run([BASH, str(script)], capture_output=True, text=True,
                           env=env, timeout=60)
     assert proc.returncode == 0, proc.stderr

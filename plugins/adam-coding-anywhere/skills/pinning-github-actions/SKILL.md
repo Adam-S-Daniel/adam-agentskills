@@ -1,6 +1,6 @@
 ---
 name: pinning-github-actions
-description: "Pin GitHub Actions `uses:` refs the fleet's way: actions.lock or full SHA, reusable workflows, annotated tags, the cms-platform exception, release age. Use when writing, bumping or auditing a `uses:` line, regenerating actions.lock, or when verify-actions-lock, action-release-age or SHA pinning rejects a pin. Not for repo Actions settings (github-actions-repo-settings)."
+description: "Pin GitHub Actions `uses:` refs the fleet's way: actions.lock or full SHA, reusable workflows, annotated tags, the cms-platform exception, release age. Use when adding or editing a workflow or action.yml, writing or bumping a `uses:` line, regenerating actions.lock, or when verify-actions-lock, action-release-age or SHA pinning rejects a pin. Not for repo Actions settings."
 ---
 
 # Pinning GitHub Actions
@@ -8,7 +8,8 @@ description: "Pin GitHub Actions `uses:` refs the fleet's way: actions.lock or f
 Reasons and tool behavior: [_agent-guidance ADR 0024](https://github.com/Adam-S-Daniel/_agent-guidance/blob/main/docs/decisions/0024-actions-pin-through-lockfiles.md).
 These rules cover `.github/workflows/`, `.github/actions/` and every `action.yml`/`action.yaml`.
 Never turn off a repository's `sha_pinning_required` setting to get a pin through;
-follow the form below that applies.
+follow the form below that applies. In a lockfile repo, a tag locked in
+`actions.lock` satisfies it.
 
 ## Which form
 
@@ -24,7 +25,8 @@ stop and report it.
 
 - Write each step's `uses:` (and each `uses:` in an action.yml/action.yaml)
   by hand on the action's most exact tag: `vX.Y.Z`, else
-  the most specific tag it has, else a branch. Never a bare SHA. A cross-repo
+  the most specific tag it has. A branch pin needs the owner's sign-off. Never
+  a bare SHA. A cross-repo
   reusable-workflow call is different: see below.
 - Write local actions `$/<path>`, not `./<path>`. A call to a reusable
   workflow in the same repo stays `./.github/workflows/<name>.yml`.
@@ -35,7 +37,10 @@ stop and report it.
   `Adam-S-Daniel/verify-actions-lock` check and GitHub's Require lockfile
   policy.
 - A stale or moved pin: `gh actions-lock --accept-moved`, then review the
-  diff. `reachability-unknown` means the API did not answer: re-run.
+  diff. A moved third-party tag now names a different commit, the sign of a
+  retagged release: find when that commit was published and why the tag
+  moved, apply the 7-day wait to it, and stop and report if you cannot
+  explain the move. `reachability-unknown` means the API did not answer: re-run.
 
 ## Legacy form
 
@@ -46,13 +51,13 @@ refs, which stay on their release tag (below).
 ## Cross-repo reusable workflows
 
 `jobs.<id>.uses` naming another repo takes a full commit SHA **in both
-forms**: the lockfile does not cover it.
+forms**, with no trailing version comment: the lockfile does not cover it.
 
 **Exception: `Adam-S-Daniel/cms-platform` refs stay on its release tag**,
 reusable workflows and composite actions alike. Do not rewrite them to a SHA:
 the platform bump only moves version literals and would skip it silently.
-A lockfile repo cannot call a `cms-platform` reusable workflow at all (ADR 0024,
-addendum on repos without a lockfile).
+A lockfile repo cannot reference `cms-platform` at all, reusable workflow or
+composite action (see Which form; ADR 0024, addendum on repos without a lockfile).
 
 ## Resolving a tag
 
@@ -74,7 +79,8 @@ gh api repos/<owner>/<repo>/releases --jq '.[] | select(.draft or .prerelease | 
 ```
 
 It lists 30 per page; add `?per_page=100` for a busy repo. An action with no
-GitHub Releases: use the date of the tag's commit, or stop and ask.
+GitHub Releases: stop and ask; a commit's date says nothing about when its tag
+was published.
 
 In CI, agent-checks' `action-release-age` refuses a third-party pin under 7
 days old. Exempt: the fleet's own actions (`Adam-S-Daniel/*`, `jodidaniel/*`),

@@ -28,10 +28,15 @@ REASON = (
 TOOLS = re.compile(r"^mcp__.+__(create_environment|update_environment|update_trigger)$")
 SECRET_NAME = re.compile(
     r"TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|ACCESS_?KEY|PRIVATE_?KEY|CREDENTIAL"
-    r"|(^|_)PEM(_|$)|(^|_)KEY$",
+    r"|(^|_)PEM(_|$)|(^|_)PAT(_|$)|(^|_)KEY$",
     re.IGNORECASE)
 SECRET_VALUE = re.compile(
-    r"sk-ant-|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_|\bAKIA[0-9A-Z]{16}\b|-----BEGIN")
+    r"sk-ant-|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_|\bAKIA[0-9A-Z]{16}\b|-----BEGIN"
+    r"|\bxox[abeprs]-[A-Za-z0-9-]{10,}"
+    # A password inside a database URL: scheme://user:password@host. One that
+    # starts with `$`, `<` or `{` is a placeholder.
+    r"|\b(?:postgres(?:ql)?|mysql|mariadb|mongodb|rediss?|mssql|sqlserver|cockroachdb|clickhouse)"
+    r"(?:\+[a-z0-9_]+)?://[^/\s:@?#]*:(?![$<{])[^/\s@?#,]+@")
 MAX_NAME_SHOWN = 64
 
 

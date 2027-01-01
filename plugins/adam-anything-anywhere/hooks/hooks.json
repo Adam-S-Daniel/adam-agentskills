@@ -2,7 +2,7 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "^(Bash|exec_command|shell|local_shell|mcp__.*github.*)$",
+        "matcher": "^(Bash|exec_command|shell|local_shell|mcp__.*[Gg][Ii][Tt][Hh][Uu][Bb].*)$",
         "hooks": [
           {
             "type": "command",

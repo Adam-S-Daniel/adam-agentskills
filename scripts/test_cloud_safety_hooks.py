@@ -142,6 +142,11 @@ SHAPED_VALUES = [
     "github_pat_" + "A1b2C3d4E5" * 3,
     "AKIA" + "ABCDEFGHIJKLMNOP",
     "-----BEGIN OPENSSH PRIVATE KEY-----\nabc",
+    "xoxb-" + "1234567890-" * 2 + "abc",
+    "postgres" + "://app:" + "not-real" + "@db.example.com:5432/app",
+    "postgresql+psycopg" + "://app:" + "not-real" + "@db.example.com/app",
+    "mongodb+srv" + "://app:" + "not-real" + "@db.example.com/app",
+    "redis" + "://:" + "not-real" + "@cache.example.com:6379/0",
 ]
 
 
@@ -153,7 +158,7 @@ def env_event(tool, variables):
 @pytest.mark.parametrize("name", [
     "GITHUB_TOKEN", "my_secret", "DB_PASSWORD", "SMTP_PASSWD", "OPENAI_API_KEY",
     "APIKEY", "AWS_ACCESS_KEY_ID", "PRIVATE_KEY_PATH", "SERVICE_CREDENTIALS",
-    "DEPLOY_PEM", "SIGNING_KEY", "key"])
+    "DEPLOY_PEM", "SIGNING_KEY", "key", "GH_PAT", "github_pat", "PAT_FOR_CI"])
 def test_a_secret_looking_name_is_blocked(tool, name):
     proc = run(SECRETS, env_event(tool, {"LOG_LEVEL": "debug", name: "plain-value-123"}))
     assert proc.returncode == BLOCK
@@ -175,7 +180,14 @@ def test_a_secret_shaped_value_is_blocked_and_never_printed(value):
 def test_plain_configuration_is_allowed(tool):
     proc = run(SECRETS, env_event(tool, {
         "LOG_LEVEL": "debug", "NODE_ENV": "production", "KEYBOARD_LAYOUT": "us",
-        "MONKEY_COUNT": "3", "TEMPERATURE": "0.2", "REGION": "us-east-1"}))
+        "MONKEY_COUNT": "3", "TEMPERATURE": "0.2", "REGION": "us-east-1",
+        "PATH": "/usr/bin", "REPO_PATH": "/srv/app", "PATTERN": "a.*", "GIT_PATCH": "1",
+        "DATABASE_URL": "postgres://db.example.com:5432/app?contact=a@example.com",
+        "DB_USER_URL": "postgres://app@db.example.com/app",
+        "DB_TEMPLATE": "postgres://app:${DB_PASS}@db.example.com/app",
+        "CACHE_URL": "redis://cache.example.com:6379?client=a@b",
+        "SLACK_PREFIX": "xoxb-",
+        "DOCS_URL": "https://example.com:8443/a@b"}))
     assert proc.returncode == 0, proc.stderr
 
 

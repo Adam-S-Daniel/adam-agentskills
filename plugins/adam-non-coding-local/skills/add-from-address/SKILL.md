@@ -6,7 +6,7 @@ description: >-
   preview. Trigger on "add a from address", "add a sending identity", "let me send as
   X". To discover which aliases are worth adding, use add-received-from-addresses.
 allowed-tools: Bash Read
-compatibility: Requires the GitHub CLI (gh) authenticated with workflow scope, and the Adam-S-Daniel/fastmail-actions repo with its FASTMAIL_API_TOKEN secret configured. Optionally pwsh 7 to use the bundled trigger.ps1 helper.
+compatibility: Requires the GitHub CLI (gh) authenticated with workflow scope, and the Adam-S-Daniel/fastmail-actions repo with the FASTMAIL_API_TOKEN secret set in its `mail` environment. Optionally pwsh 7 to use the bundled trigger.ps1 helper.
 ---
 
 # Add a Fastmail "From" address (via GitHub Actions)
@@ -14,15 +14,19 @@ compatibility: Requires the GitHub CLI (gh) authenticated with workflow scope, a
 This skill is a thin wrapper. The actual JMAP work lives in the
 [**fastmail-actions**](https://github.com/Adam-S-Daniel/fastmail-actions) repo as
 the **`add-from-address.yml`** workflow, which reads the Fastmail token from the
-repository secret **`FASTMAIL_API_TOKEN`**. This skill dispatches that workflow,
-waits for it, and shows its report. Nothing here touches the token.
+secret **`FASTMAIL_API_TOKEN`** of that repo's `mail` environment. This skill
+dispatches that workflow, waits for it, and shows its report. Nothing here
+touches the token.
 
 ## Prerequisites (one-time)
 
-1. The `Adam-S-Daniel/fastmail-actions` repo exists and its `FASTMAIL_API_TOKEN`
-   secret is set (see that repo's README — create a Fastmail API token with both
-   **Mail** (read-write) and **Email Submission** scopes, then
-   `gh secret set FASTMAIL_API_TOKEN --repo Adam-S-Daniel/fastmail-actions`).
+1. The `Adam-S-Daniel/fastmail-actions` repo exists, and its `mail` environment,
+   limited to `main`, holds the `FASTMAIL_API_TOKEN` secret (that repo's README
+   has the steps: create a Fastmail API token with both **Mail** (read-write)
+   and **Email Submission** scopes, then
+   `gh secret set FASTMAIL_API_TOKEN --env mail --repo Adam-S-Daniel/fastmail-actions`).
+   Never store it as a repository secret: a workflow on any branch could then
+   read it.
 2. Report routing secrets `FASTMAIL_REPORT_FROM` / `FASTMAIL_REPORT_TO` are set
    (both to an existing sending identity). The workflow **emails** the report to
    `FASTMAIL_REPORT_TO`; it never prints addresses to the public run log.

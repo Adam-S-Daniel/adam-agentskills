@@ -7,7 +7,7 @@ description: >-
   preview. Trigger on "add From addresses for aliases I use". For one known address, use
   add-from-address.
 allowed-tools: Bash Read
-compatibility: Requires the GitHub CLI (gh) authenticated with workflow scope, and the Adam-S-Daniel/fastmail-actions repo with its FASTMAIL_API_TOKEN secret configured. Optionally pwsh 7 to use the bundled trigger.ps1 helper.
+compatibility: Requires the GitHub CLI (gh) authenticated with workflow scope, and the Adam-S-Daniel/fastmail-actions repo with the FASTMAIL_API_TOKEN secret set in its `mail` environment. Optionally pwsh 7 to use the bundled trigger.ps1 helper.
 ---
 
 # Add "From" addresses for aliases you actually correspond through (via GitHub Actions)
@@ -15,14 +15,17 @@ compatibility: Requires the GitHub CLI (gh) authenticated with workflow scope, a
 This skill is a thin wrapper. The discovery + JMAP work lives in the
 [**fastmail-actions**](https://github.com/Adam-S-Daniel/fastmail-actions) repo as
 the **`add-received-from-addresses.yml`** workflow, which reads the Fastmail token
-from the repository secret **`FASTMAIL_API_TOKEN`**. This skill dispatches that
-workflow, waits for it, and shows its report. Nothing here touches the token.
+from the secret **`FASTMAIL_API_TOKEN`** of that repo's `mail` environment. This
+skill dispatches that workflow, waits for it, and shows its report. Nothing here
+touches the token.
 
 ## Prerequisites (one-time)
 
-1. The `Adam-S-Daniel/fastmail-actions` repo exists and its `FASTMAIL_API_TOKEN`
-   secret is set (Fastmail API token with **Mail** read-write **+ Email
-   Submission** scopes — see that repo's README).
+1. The `Adam-S-Daniel/fastmail-actions` repo exists, and its `mail` environment,
+   limited to `main`, holds the `FASTMAIL_API_TOKEN` secret (Fastmail API token
+   with **Mail** read-write **+ Email Submission** scopes; that repo's README has
+   the steps). Never store it as a repository secret: a workflow on any branch
+   could then read it.
 2. Report routing secrets `FASTMAIL_REPORT_FROM` / `FASTMAIL_REPORT_TO` are set.
    The workflow **emails** the report there; it never prints addresses,
    correspondents, or mailbox totals to the public run log.
